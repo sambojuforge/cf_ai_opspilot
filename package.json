@@ -1,23 +1,26 @@
 {
-  "name": "agent-starter",
-  "version": "1.0.0",
+  "name": "cloudflare-opspilot-ai",
+  "version": "0.1.0",
   "private": true,
-  "description": "Starter template for building AI chat agents on Cloudflare",
+  "description": "OpsPilot AI: an AI incident investigation assistant built on Cloudflare Workers, Durable Objects and Workers AI",
   "keywords": [
     "agents",
     "ai",
-    "cloudflare"
+    "cloudflare",
+    "incident-response",
+    "sre"
   ],
   "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite dev",
     "start": "vite dev",
-    "deploy": "vite build && wrangler deploy",
+    "build": "vite build",
     "types": "wrangler types env.d.ts",
     "format": "oxfmt --write .",
-    "lint": "oxlint src/",
-    "check": "oxfmt --check . && oxlint src/ && tsc"
+    "lint": "oxlint src/ test/",
+    "check": "oxfmt --check . && oxlint src/ test/ && tsc",
+    "test": "vitest run"
   },
   "dependencies": {
     "@ai-sdk/react": "^4.0.199",
@@ -30,7 +33,6 @@
     "react": "^19.2.7",
     "react-dom": "^19.2.7",
     "streamdown": "^2.5.0",
-    "workers-ai-provider": "^4.0.1",
     "zod": "^4.4.3"
   },
   "devDependencies": {
@@ -47,13 +49,13 @@
     "tailwindcss": "^4.3.1",
     "typescript": "^6.0.3",
     "vite": "^8.1.0",
+    "vitest": "^5.1.2",
     "wrangler": "^4.172.1"
   },
   "allowScripts": {
-    "core-js-pure@3.49.0": true,
-    "esbuild@0.28.1": true,
-    "workerd@1.20260721.1": true,
-    "sharp@0.34.5": true,
-    "fsevents@2.3.3": true
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true,
+    "workerd@1.20261201.1": true,
+    "workerd@1.20261207.1": true
   }
 }

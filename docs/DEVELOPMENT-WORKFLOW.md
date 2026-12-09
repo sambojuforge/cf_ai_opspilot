@@ -36,6 +36,8 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 
 - Start everything with `npm run dev` (Vite with the Cloudflare Vite plugin, which runs the Worker in a local `workerd` process).
 - The dev server binds to **127.0.0.1:5173** only (`vite.config.ts`). It is not reachable from the local network. No tunnels, no public development URLs, no preview deployments, and the `dev` branch is never deployed.
+- **Never use the dev server's tunnel shortcut.** The Cloudflare Vite plugin prints "press t + enter to start tunnel". That would expose the local app on a public URL, which this project does not allow. Only `b` (list bindings) and `h` (help) are used.
+- There is no `deploy` npm script. Deployment happens only through the production workflow from `main` (see below).
 - Local state lives in `.wrangler/state` (git-ignored) and never mixes with production state.
 - Local secrets, when needed, go in `.dev.vars` (git-ignored); `.dev.vars.example` holds placeholders only.
 
@@ -74,14 +76,14 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 | Workers AI           | Remote binding, developer login | Binding                            |
 | Deploys              | Never                           | Manual workflow from `main`        |
 
-## CI/CD _(proposed)_
+## CI/CD _(`ci.yml` in place and verified; `deploy.yml` proposed)_
 
 Two workflows replace the starter's workflows.
 
 **`ci.yml`** runs on pushes to `dev` and `main` and on pull requests targeting `main`:
 
 - `permissions: contents: read` only, and no secrets.
-- `npm ci` (lockfile enforced), typecheck, lint, format check, unit and integration tests, build.
+- `npm ci` (lockfile enforced), typecheck, lint, format check, tests (`npm test`, mocked model, no inference), build.
 - Gitleaks scan of the full history (CLI, redacted output).
 - `npm audit --audit-level=high`.
 - Third-party actions pinned to full commit SHAs.
