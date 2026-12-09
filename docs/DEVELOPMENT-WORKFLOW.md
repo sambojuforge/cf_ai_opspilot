@@ -1,6 +1,6 @@
 # Development, branching and release workflow
 
-Status: **adopted 2026-12-09**. Items marked *(proposed)* are not implemented yet.
+Status: **adopted 2026-12-09**. Items marked _(proposed)_ are not implemented yet.
 
 ## Lifecycle
 
@@ -24,11 +24,11 @@ flowchart LR
 
 ## Branches
 
-| Branch | Purpose | Rules |
-|---|---|---|
-| `main` | Stable, reviewed, production-ready code; the only source of production deployments | No direct commits. Changes arrive only by an owner-approved pull request from `dev` |
-| `dev` | Integration and testing; runs only on the developer's Mac | Never deployed to Cloudflare |
-| `feature/*` | Optional short-lived branches from `dev` | Merged back into `dev` |
+| Branch      | Purpose                                                                            | Rules                                                                               |
+| ----------- | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `main`      | Stable, reviewed, production-ready code; the only source of production deployments | No direct commits. Changes arrive only by an owner-approved pull request from `dev` |
+| `dev`       | Integration and testing; runs only on the developer's Mac                          | Never deployed to Cloudflare                                                        |
+| `feature/*` | Optional short-lived branches from `dev`                                           | Merged back into `dev`                                                              |
 
 Commits are small and meaningful. Every commit passes the Gitleaks pre-commit hook (`.githooks/pre-commit`); `--no-verify` is never used.
 
@@ -41,15 +41,15 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 
 ### Local execution vs remote services
 
-| Term | Meaning in this project |
-|---|---|
-| Local application execution | The Worker, the React UI and the Durable Objects run on the Mac in `workerd`. |
-| Local service emulation | Durable Objects (with SQLite storage), the Rate Limiting binding and static assets are simulated locally. Durable Objects always run locally in development. |
-| Remote service binding | Workers AI has no local simulator, so its binding is marked `"remote": true`. The Worker still runs locally; only `env.AI` calls are sent to Cloudflare. |
-| Remote development execution | Legacy `wrangler dev --remote`, which runs the whole Worker on Cloudflare. **Not used.** |
-| Public Worker deployment | `wrangler deploy` to the account. **Only from `main`, only after approval.** |
+| Term                         | Meaning in this project                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Local application execution  | The Worker, the React UI and the Durable Objects run on the Mac in `workerd`.                                                                                |
+| Local service emulation      | Durable Objects (with SQLite storage), the Rate Limiting binding and static assets are simulated locally. Durable Objects always run locally in development. |
+| Remote service binding       | Workers AI has no local simulator, so its binding is marked `"remote": true`. The Worker still runs locally; only `env.AI` calls are sent to Cloudflare.     |
+| Remote development execution | Legacy `wrangler dev --remote`, which runs the whole Worker on Cloudflare. **Not used.**                                                                     |
+| Public Worker deployment     | `wrangler deploy` to the account. **Only from `main`, only after approval.**                                                                                 |
 
-**How the Workers AI remote binding works.** Wrangler opens a short-lived *remote proxy session*: it uploads a small proxy Worker to Cloudflare's edge-preview service and forwards binding calls to it with a `cf-workers-preview-token` header, refreshed hourly (verified in the Wrangler source, `RemoteRuntimeController`). The proxy exposes only the bindings, not the application, and requires the token. Creating the session requires the account to have a workers.dev subdomain registered; registering the subdomain creates no endpoint by itself.
+**How the Workers AI remote binding works.** Wrangler opens a short-lived _remote proxy session_: it uploads a small proxy Worker to Cloudflare's edge-preview service and forwards binding calls to it with a `cf-workers-preview-token` header, refreshed hourly (verified in the Wrangler source, `RemoteRuntimeController`). The proxy exposes only the bindings, not the application, and requires the token. Creating the session requires the account to have a workers.dev subdomain registered; registering the subdomain creates no endpoint by itself.
 
 - **Data sent to Cloudflare:** the prompts and context that the app sends to the model.
 - **Authentication:** the developer's existing `wrangler login` session on the Mac.
@@ -66,19 +66,20 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 
 ## Environments and isolation
 
-| | Local (`dev`) | Production (`main`) |
-|---|---|---|
-| Where | Developer Mac, 127.0.0.1 | Cloudflare, `[REDACTED — PRODUCTION URL]` |
-| Durable Object state | Local `.wrangler/state` | Production namespace on Cloudflare |
-| Secrets | `.dev.vars` (git-ignored) | Wrangler secrets |
-| Workers AI | Remote binding, developer login | Binding |
-| Deploys | Never | Manual workflow from `main` |
+|                      | Local (`dev`)                   | Production (`main`)                |
+| -------------------- | ------------------------------- | ---------------------------------- |
+| Where                | Developer Mac, 127.0.0.1        | Cloudflare, `[REDACTED — PRODUCTION URL]` |
+| Durable Object state | Local `.wrangler/state`         | Production namespace on Cloudflare |
+| Secrets              | `.dev.vars` (git-ignored)       | Wrangler secrets                   |
+| Workers AI           | Remote binding, developer login | Binding                            |
+| Deploys              | Never                           | Manual workflow from `main`        |
 
-## CI/CD *(proposed)*
+## CI/CD _(proposed)_
 
 Two workflows replace the starter's workflows.
 
 **`ci.yml`** runs on pushes to `dev` and `main` and on pull requests targeting `main`:
+
 - `permissions: contents: read` only, and no secrets.
 - `npm ci` (lockfile enforced), typecheck, lint, format check, unit and integration tests, build.
 - Gitleaks scan of the full history (CLI, redacted output).
@@ -87,6 +88,7 @@ Two workflows replace the starter's workflows.
 - Never deploys anything.
 
 **`deploy.yml`** is triggered only by `workflow_dispatch`, with a guard that the ref is `refs/heads/main`:
+
 - Re-runs the CI checks, then `wrangler deploy` using a least-privilege API token stored as a repository secret.
 - No `pull_request` or `pull_request_target` triggers, so pull requests can never reach deployment credentials.
 - The first production deployment is run manually after explicit approval. Automatic deploys on merge to `main` are considered only after the release process is validated.
@@ -105,11 +107,11 @@ Cloudflare's own Git integration (Workers Builds) stays disconnected so only one
 6. Smoke test `[REDACTED — PRODUCTION URL]`.
 7. Watch Workers Logs and Workers AI usage.
 
-### Rollback *(proposed)*
+### Rollback _(proposed)_
 
 `wrangler rollback` returns production to the previous Worker version. Durable Object schema migrations must be backward compatible so a code rollback never strands data. Each release records the deployed version ID in the pull request.
 
-## DNS and custom domain *(not configured)*
+## DNS and custom domain _(not configured)_
 
 `[REDACTED — PRODUCTION URL]` will be added as a Workers Custom Domain at the first approved production release. Cloudflare creates one DNS record for that hostname and issues its certificate. No other samboju.com record, nameserver, email setting or the existing website changes. If Cloudflare reports a conflicting record or requires broader changes, the release stops for review.
 

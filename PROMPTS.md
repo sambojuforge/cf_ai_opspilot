@@ -3,6 +3,7 @@
 Cloudflare's assignment asks for the actual AI prompt history. This file indexes the genuine development prompts the owner gave to Claude while building OpsPilot AI. Each entry in `docs/ai-prompts/` contains the prompt text as sent, plus a short summary of the AI's response and the validation performed.
 
 **Rules for this history:**
+
 - Prompts are copied from the stored conversation, never rewritten or reconstructed.
 - Sensitive values are replaced with explicit markers such as `[REDACTED — PERSONAL INFORMATION]`, and each entry says what was redacted.
 - Terminal output pasted into the conversation (account details, tokens, local paths) is not included.
@@ -11,12 +12,13 @@ Cloudflare's assignment asks for the actual AI prompt history. This file indexes
 
 **Tool:** Claude (Anthropic), used through Claude Code in a Claude project. The runtime prompt of the OpsPilot agent is separate and lives in `src/`.
 
-| Date | Entry | Phase | Status |
-|---|---|---|---|
-| 2026-12-09 | [01: Master project brief](docs/ai-prompts/2026-12-09-01-master-brief.md) | 0 | Added, section 3 partly redacted |
-| 2026-12-09 | [02: Mandatory security policy](docs/ai-prompts/2026-12-09-02-security-policy.md) | 1 | Added |
-| 2026-12-09 | [03: Development, branching and deployment strategy](docs/ai-prompts/2026-12-09-03-dev-release-strategy.md) | 1 | Added |
-| 2026-12-09 | [04: Approval of the Workers AI remote binding for local development](docs/ai-prompts/2026-12-09-04-remote-binding-approval.md) | 1 | Added |
-| 2026-12-09 | [05: Approval of hardened CI and prompt redaction](docs/ai-prompts/2026-12-09-05-ci-and-redaction-approval.md) | 1 | Added |
+| Date       | Entry                                                                                                                           | Phase | Status                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------- |
+| 2026-12-09 | [01: Master project brief](docs/ai-prompts/2026-12-09-01-master-brief.md)                                                       | 0     | Added, section 3 partly redacted |
+| 2026-12-09 | [02: Mandatory security policy](docs/ai-prompts/2026-12-09-02-security-policy.md)                                               | 1     | Added                            |
+| 2026-12-09 | [03: Development, branching and deployment strategy](docs/ai-prompts/2026-12-09-03-dev-release-strategy.md)                     | 1     | Added                            |
+| 2026-12-09 | [04: Approval of the Workers AI remote binding for local development](docs/ai-prompts/2026-12-09-04-remote-binding-approval.md) | 1     | Added                            |
+| 2026-12-09 | [05: Approval of hardened CI and prompt redaction](docs/ai-prompts/2026-12-09-05-ci-and-redaction-approval.md)                  | 1     | Added                            |
+| 2026-12-09 | [06: Mandatory FinOps and cost-management policy](docs/ai-prompts/2026-12-09-06-finops-policy.md)                               | 1     | Added                            |
 
 Shorter conversational prompts (questions and confirmations) will be recorded verbatim in a per-day log under `docs/ai-prompts/`. Pasted terminal output is excluded.
