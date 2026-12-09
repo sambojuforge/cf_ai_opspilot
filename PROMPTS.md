@@ -13,9 +13,10 @@ Cloudflare's assignment asks for the actual AI prompt history. This file indexes
 
 | Date | Entry | Phase | Status |
 |---|---|---|---|
-| 2026-12-09 | 01: Master project brief | 0 | Pending: owner decision on redacting the background section |
-| 2026-12-09 | 02: Mandatory security policy | 1 | Pending: to be added in the next prompt-history commit |
+| 2026-12-09 | [01: Master project brief](docs/ai-prompts/2026-12-09-01-master-brief.md) | 0 | Added, section 3 partly redacted |
+| 2026-12-09 | [02: Mandatory security policy](docs/ai-prompts/2026-12-09-02-security-policy.md) | 1 | Added |
 | 2026-12-09 | [03: Development, branching and deployment strategy](docs/ai-prompts/2026-12-09-03-dev-release-strategy.md) | 1 | Added |
 | 2026-12-09 | [04: Approval of the Workers AI remote binding for local development](docs/ai-prompts/2026-12-09-04-remote-binding-approval.md) | 1 | Added |
+| 2026-12-09 | [05: Approval of hardened CI and prompt redaction](docs/ai-prompts/2026-12-09-05-ci-and-redaction-approval.md) | 1 | Added |
 
 Shorter conversational prompts (questions and confirmations) will be recorded verbatim in a per-day log under `docs/ai-prompts/`. Pasted terminal output is excluded.
