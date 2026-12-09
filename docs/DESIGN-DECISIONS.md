@@ -1,0 +1,83 @@
+# Architecture decision records
+
+Each record states context, options, decision and consequences. Dates are when the owner approved the decision.
+
+## ADR-001: Cloudflare Workers with Static Assets (2026-12-09)
+- **Context:** The assignment asks for an AI app on Cloudflare with chat input; Pages is suggested.
+- **Options:** Cloudflare Pages; a Worker with Static Assets.
+- **Decision:** One Worker serves the React UI as static assets and hosts the API and agents.
+- **Consequences:** Durable Objects and bindings live in the same Worker, which Cloudflare's Pages-to-Workers guide describes as simpler and recommended. Static asset requests are free.
+
+## ADR-002: Agents SDK chat agent on SQLite-backed Durable Objects (2026-12-09)
+- **Context:** Each incident needs a conversation, evidence and a timeline that survive refreshes.
+- **Options:** Durable Objects with SQLite; D1; KV.
+- **Decision:** One `AIChatAgent` Durable Object per incident, plus one directory object per session. No D1, KV, R2 or Vectorize in the MVP.
+- **Consequences:** State and the agent are colocated and serialized per incident. SQLite-backed Durable Objects are available on the Workers Free plan.
+
+## ADR-003: Model selection (2026-12-09, to be confirmed by evaluation)
+- **Context:** The assignment prefers Llama 3.3 on Workers AI. `@cf/meta/llama-3.3-70b-instruct-fp8-fast` supports function calling but has a 24,000-token context window, and Workers AI function calling is labelled Beta.
+- **Decision:** Llama 3.3 is the primary model. A Phase 2 evaluation of tool selection and evidence grounding decides between it and `@cf/meta/llama-4-scout-17b-16e-instruct`. Diagnostics run from a validated plan, so correctness does not depend on model tool-calling reliability.
+- **Consequences:** The model ID is configuration. Context is trimmed to a fixed token budget.
+
+## ADR-004: No Cloudflare Workflows in the MVP (2026-12-09)
+- **Context:** An investigation turn finishes in seconds, and the Durable Object already coordinates and persists it.
+- **Decision:** Do not use Workflows in the MVP.
+- **Consequences:** Revisit for long-running "watch" investigations or multi-step pipelines that need independent retries.
+
+## ADR-005: Restricted diagnostics (2026-12-09)
+- **Decision:**
+    - HTTP checks run only against an allowlist (the demo-target Worker and owner-approved domains).
+    - DNS lookups go through the 1.1.1.1 DNS-over-HTTPS JSON API for any public hostname, with rate limits.
+    - SSRF checks are a second layer.
+    - TLS certificate details are not claimed, because Workers do not expose them.
+- **Consequences:** Some real-world targets cannot be investigated until an ownership check exists.
+
+## ADR-006: Anonymous signed-cookie sessions (2026-12-09)
+- **Decision:** A random session ID sits in an HMAC-signed, HttpOnly, Secure, SameSite=Strict cookie. Agent instance names are derived from the session ID plus the incident ID.
+- **Consequences:** No login is needed. Clearing cookies loses access to past incidents.
+
+## ADR-007: Repository security baseline (2026-12-09)
+- **Decision:**
+    - Treat the repository as public from the first commit.
+    - Gitleaks 8.30.1 runs in a pre-commit hook that is enforced and verified.
+    - `.gitignore` is hardened.
+    - `CLAUDE.md` holds persistent rules for AI coding sessions.
+    - Commits use a GitHub noreply email.
+- **Consequences:** Gitleaks is now maintained for security patches only; re-evaluate before submission.
+
+## ADR-008: Local-only development, release from `main` only (2026-12-09)
+- **Context:** The owner chose a conventional dev and production lifecycle instead of an early access-protected deployment.
+- **Options:** Deploy early behind Cloudflare Access; deploy early unprotected; develop locally and release from `main`.
+- **Decision:**
+    - The `dev` branch runs only on the developer's Mac, bound to 127.0.0.1.
+    - Production deploys only from `main`, by a manual workflow, after an approved pull request.
+    - No Cloudflare Access, preview deployments or public development URLs.
+- **Consequences:** Workers AI still needs a remote binding during local development (see `DEVELOPMENT-WORKFLOW.md`). The first public URL appears only at the approved release.
+
+## ADR-009: Lint and format with the starter's oxlint and oxfmt (proposed)
+- **Context:** The brief suggested ESLint and Prettier; the official starter ships oxlint and oxfmt.
+- **Decision (proposed):** Keep oxlint and oxfmt to avoid extra dependencies, unless the owner prefers ESLint and Prettier.
+
+## ADR-010: Workers AI through a remote binding during local development (2026-12-09)
+- **Context:** Workers AI has no local simulator. The owner requires the application to stay on the developer's Mac with no public URLs.
+- **Options:**
+    - (A) Cloudflare's remote binding (`"ai": { "remote": true }`).
+    - (B) The Workers AI REST API with a manually managed token in `.dev.vars`.
+- **Decision:** Option A, approved by the owner on these conditions:
+    - The app runs only locally, on 127.0.0.1.
+    - The remote binding is used only for Workers AI inference.
+    - There is no public deployment and no application preview URL.
+    - samboju.com, [REDACTED — PERSONAL DOMAIN] and their DNS are not touched.
+    - Durable Objects, SQLite and incident state stay local.
+    - No REST integration code or manual tokens unless technically necessary.
+    - Development and production data stay isolated.
+    - Nothing sensitive is sent to the model.
+    - Workers AI usage is monitored.
+    - No paid services without approval.
+    - The account-level workers.dev subdomain is registered only because the binding proxy requires it.
+- **Consequences:**
+    - The code path is identical in development and production (`env.AI`).
+    - Authentication reuses the developer's `wrangler login`.
+    - Inference requests (prompts and model context) leave the Mac and are billed against the account's daily free allocation.
+    - Before the first production deploy, `workers_dev: false` and `preview_urls: false` are set so no Worker of this project gets a workers.dev or preview URL.
+- **Verification:** The Wrangler source (`RemoteRuntimeController`) shows that the proxy is an edge-preview session reached only with a `cf-workers-preview-token` header, refreshed hourly. The proxy forwards binding calls and does not serve the application. A direct unauthenticated probe has not been performed, because finding the proxy hostname requires debug logs that also print the token. This limitation is recorded in `DEVELOPMENT-WORKFLOW.md`.

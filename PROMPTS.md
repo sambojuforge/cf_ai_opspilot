@@ -1,0 +1,21 @@
+# AI-assisted development prompt history
+
+Cloudflare's assignment asks for the actual AI prompt history. This file indexes the genuine development prompts the owner gave to Claude while building OpsPilot AI. Each entry in `docs/ai-prompts/` contains the prompt text as sent, plus a short summary of the AI's response and the validation performed.
+
+**Rules for this history:**
+- Prompts are copied from the stored conversation, never rewritten or reconstructed.
+- Sensitive values are replaced with explicit markers such as `[REDACTED — PERSONAL INFORMATION]`, and each entry says what was redacted.
+- Terminal output pasted into the conversation (account details, tokens, local paths) is not included.
+- Raw session exports, AI system instructions and hidden reasoning are not included.
+- Every entry is scanned by the Gitleaks pre-commit hook before commit.
+
+**Tool:** Claude (Anthropic), used through Claude Code in a Claude project. The runtime prompt of the OpsPilot agent is separate and lives in `src/`.
+
+| Date | Entry | Phase | Status |
+|---|---|---|---|
+| 2026-12-09 | 01: Master project brief | 0 | Pending: owner decision on redacting the background section |
+| 2026-12-09 | 02: Mandatory security policy | 1 | Pending: to be added in the next prompt-history commit |
+| 2026-12-09 | [03: Development, branching and deployment strategy](docs/ai-prompts/2026-12-09-03-dev-release-strategy.md) | 1 | Added |
+| 2026-12-09 | [04: Approval of the Workers AI remote binding for local development](docs/ai-prompts/2026-12-09-04-remote-binding-approval.md) | 1 | Added |
+
+Shorter conversational prompts (questions and confirmations) will be recorded verbatim in a per-day log under `docs/ai-prompts/`. Pasted terminal output is excluded.
