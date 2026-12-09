@@ -12,37 +12,25 @@ import {
 } from "agents";
 import { AIChatAgent, type OnChatMessageOptions } from "@cloudflare/ai-chat";
 import { createAI } from "agents/models/ai-sdk";
-import {
-  convertToModelMessages,
-  stepCountIs,
-  streamText,
-  wrapLanguageModel
-} from "ai";
-import { admissionMessage, budgetGate, type BudgetLedger } from "./budget-gate";
+import { convertToModelMessages } from "ai";
+import { admissionMessage, type BudgetLedger } from "./budget-gate";
 import {
   confirmResolution,
   createIncident,
-  incidentSnapshot,
-  incidentTools,
   type IncidentInput,
   type IncidentSummary,
   rejectResolution,
-  summarize,
-  toolHandlers
+  summarize
 } from "./incidents";
+import { gatedModel, incidentTurn, userTexts } from "./incident-turn";
 import { IncidentLifecycle } from "./incident-lifecycle";
 import { SqlIncidentStore, SqlMeta } from "./incident-store";
 import {
   MAX_CONTEXT_ENTRIES,
   MAX_PERSISTED_MESSAGES,
-  MAX_STEPS,
   MODEL_ID
 } from "./limits";
-import {
-  limitMessages,
-  modelCallSettings,
-  systemPrompt
-} from "./model-request";
+import { limitMessages } from "./model-request";
 import { fixedReply } from "./replies";
 import { nowSeconds } from "./retention";
 import { GLOBAL_LEDGER_NAME } from "./usage-ledger";
@@ -223,37 +211,18 @@ export class IncidentAgent extends AIChatAgent<Env> {
     if (refused) return fixedReply(refused);
 
     const ai = createAI({ binding: this.env.AI });
-    const handlers = toolHandlers(this.store, nowSeconds, () =>
-      this.messages
-        .filter((message) => message.role === "user")
-        .flatMap((message) =>
-          message.parts.flatMap((part) =>
-            part.type === "text" ? [part.text] : []
-          )
-        )
-    );
-    // Every model call in this turn passes the budget gate (budget-gate.ts).
-    const model = wrapLanguageModel({
-      model: ai(MODEL_ID),
-      middleware: budgetGate({
+    const result = incidentTurn({
+      model: gatedModel(ai(MODEL_ID), {
         ...this.ledgers(),
         clock: nowSeconds,
         log: (event) => console.log(JSON.stringify(event))
-      })
-    });
-
-    const result = streamText({
-      model,
-      system: systemPrompt(incidentSnapshot(this.store)),
+      }),
+      store: this.store,
       messages: await convertToModelMessages(limitMessages(this.messages)),
-      // Only server-defined tools. Tools a client sends are ignored.
-      tools: incidentTools(handlers),
-      ...modelCallSettings,
-      stopWhen: stepCountIs(MAX_STEPS),
+      userText: () => userTexts(this.messages),
+      clock: nowSeconds,
       abortSignal: options?.abortSignal,
-      onFinish: async () => {
-        await this.incident.touch();
-      }
+      onFinish: () => this.incident.touch()
     });
 
     return result.toUIMessageStreamResponse();

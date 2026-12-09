@@ -1,0 +1,11 @@
+// Model evaluation only (docs/MODEL-EVALUATION.md): just the Workers AI
+// binding, through the same remote binding as local development. No Durable
+// Objects, secrets or routes. Never deployed.
+{
+  "name": "cloudflare-opspilot-ai-eval",
+  "compatibility_date": "2026-06-11",
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  }
+}

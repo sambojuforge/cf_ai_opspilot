@@ -3,3 +3,6 @@ env.d.ts
 
 # Verbatim AI prompt records: must not be reformatted, so they stay exactly as sent
 docs/ai-prompts/
+
+# Model evaluation results: recorded as produced
+eval/results/

@@ -151,6 +151,10 @@ Note: this message described how the owner's local folders are stored and backed
 
 > i deleted the incident and now it is working as expected, if this is good, let move to next steps
 
+**5:21 PM.** Three screenshots, no text, omitted. They showed the new incident sidebar, the usage meter, the "Delete all" confirmation and the create form. The header title was cut off, and Claude fixed the header width.
+
+**5:25 PM.** Two screenshots, no text, omitted. They showed two incidents, each with its own chat. The model had recorded the reported symptom as a finding and made a status update that changed nothing. Claude made the header two lines and added a prompt rule that findings must add new information.
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.
