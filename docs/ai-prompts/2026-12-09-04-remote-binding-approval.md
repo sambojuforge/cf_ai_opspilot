@@ -5,7 +5,7 @@
 | Date | 2026-12-09 |
 | Phase | 1, Foundation |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | None needed |
+| Redactions | One domain name not approved for publication, replaced with `[REDACTED — PERSONAL DOMAIN]` |
 
 **Context:** Claude asked whether local development should reach Workers AI through Cloudflare's remote binding (which requires an account-level workers.dev subdomain) or through the REST API with a manually managed token. The owner chose the remote binding, then sent this prompt.
 

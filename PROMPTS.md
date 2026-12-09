@@ -12,13 +12,15 @@ Cloudflare's assignment asks for the actual AI prompt history. This file indexes
 
 **Tool:** Claude (Anthropic), used through Claude Code in a Claude project. The runtime prompt of the OpsPilot agent is separate and lives in `src/`.
 
-| Date       | Entry                                                                                                                           | Phase | Status                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------- | ----- | -------------------------------- |
-| 2026-12-09 | [01: Master project brief](docs/ai-prompts/2026-12-09-01-master-brief.md)                                                       | 0     | Added, section 3 partly redacted |
-| 2026-12-09 | [02: Mandatory security policy](docs/ai-prompts/2026-12-09-02-security-policy.md)                                               | 1     | Added                            |
-| 2026-12-09 | [03: Development, branching and deployment strategy](docs/ai-prompts/2026-12-09-03-dev-release-strategy.md)                     | 1     | Added                            |
-| 2026-12-09 | [04: Approval of the Workers AI remote binding for local development](docs/ai-prompts/2026-12-09-04-remote-binding-approval.md) | 1     | Added                            |
-| 2026-12-09 | [05: Approval of hardened CI and prompt redaction](docs/ai-prompts/2026-12-09-05-ci-and-redaction-approval.md)                  | 1     | Added                            |
-| 2026-12-09 | [06: Mandatory FinOps and cost-management policy](docs/ai-prompts/2026-12-09-06-finops-policy.md)                               | 1     | Added                            |
+| Date       | Entry                                                                                                                           | Phase | Status                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------- | ----- | ------------------------------------------------ |
+| 2026-12-09 | [01: Master project brief](docs/ai-prompts/2026-12-09-01-master-brief.md)                                                       | 0     | Added, section 3 partly redacted                 |
+| 2026-12-09 | [02: Mandatory security policy](docs/ai-prompts/2026-12-09-02-security-policy.md)                                               | 1     | Added                                            |
+| 2026-12-09 | [03: Development, branching and deployment strategy](docs/ai-prompts/2026-12-09-03-dev-release-strategy.md)                     | 1     | Added                                            |
+| 2026-12-09 | [04: Approval of the Workers AI remote binding for local development](docs/ai-prompts/2026-12-09-04-remote-binding-approval.md) | 1     | Added                                            |
+| 2026-12-09 | [05: Approval of hardened CI and prompt redaction](docs/ai-prompts/2026-12-09-05-ci-and-redaction-approval.md)                  | 1     | Added                                            |
+| 2026-12-09 | [06: Mandatory FinOps and cost-management policy](docs/ai-prompts/2026-12-09-06-finops-policy.md)                               | 1     | Added                                            |
+| 2026-12-09 | [07: License notice, README approach and prompt-history review](docs/ai-prompts/2026-12-09-07-license-and-history-review.md)    | 1     | Added                                            |
+| 2026-12-09 | [Short prompts log](docs/ai-prompts/2026-12-09-short-prompts.md)                                                                | 0–1   | Added; one message redacted, screenshots omitted |
 
-Shorter conversational prompts (questions and confirmations) will be recorded verbatim in a per-day log under `docs/ai-prompts/`. Pasted terminal output is excluded.
+Shorter conversational prompts (questions, confirmations and decision-card choices) are recorded verbatim in a per-day log, `docs/ai-prompts/YYYY-MM-DD-short-prompts.md`. Pasted terminal output and screenshots are excluded.
