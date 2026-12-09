@@ -2,8 +2,8 @@
  * Usage limits for every model call (see docs/COSTS.md and ADR-011).
  *
  * These caps keep each chat turn small and predictable on the Workers AI
- * free allowance. Daily Neuron budgets and rate limits follow in Phase 2,
- * commit 3.
+ * free allowance (10,000 Neurons a day). Budgets reset at 00:00 UTC, the same
+ * time as the Workers AI daily allowance.
  */
 
 /** Workers AI model. Llama 3.3 70B supports function calling (beta). */
@@ -49,3 +49,44 @@ export const FIELD_LIMITS = {
 
 /** Most timeline entries and findings returned to the model at once. */
 export const MAX_CONTEXT_ENTRIES = 20;
+
+/** Longest incident record (JSON characters) sent to the model each turn. */
+export const MAX_TOOL_RESULT_CHARS = 4_000;
+
+/**
+ * Most input tokens (estimated) in one model call: system prompt, tool
+ * definitions, history, the user's message and tool results together.
+ * Older history is dropped first; if the call still does not fit, the model
+ * is not called.
+ */
+export const MAX_INPUT_TOKENS = 6_000;
+
+/**
+ * Conservative characters-per-token ratio for estimating input size before a
+ * call. English text averages about 4 characters per token, so 3
+ * over-estimates on purpose. Real token counts reported by the model replace
+ * the estimate after each call.
+ */
+export const CHARS_PER_TOKEN_ESTIMATE = 3;
+
+/**
+ * Workers AI Neurons per million tokens for MODEL_ID, from the official
+ * pricing page (checked 2026-12-09; see docs/COSTS.md).
+ */
+export const NEURONS_PER_MILLION_INPUT_TOKENS = 26_668;
+export const NEURONS_PER_MILLION_OUTPUT_TOKENS = 204_805;
+
+/** Neurons the whole app may use per UTC day (the free allowance is 10,000). */
+export const GLOBAL_DAILY_NEURONS = 7_000;
+
+/** Neurons one session may use per UTC day. */
+export const SESSION_DAILY_NEURONS = 2_000;
+
+/** Neurons one chat turn (all of its model calls) may use. */
+export const TURN_NEURONS = 1_000;
+
+/** Chat messages one session may send per UTC day. */
+export const SESSION_DAILY_MESSAGES = 20;
+
+/** Shortest gap between two chat messages from one session, in seconds. */
+export const MIN_SECONDS_BETWEEN_MESSAGES = 3;

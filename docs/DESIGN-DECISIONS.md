@@ -123,3 +123,17 @@ Each record states context, options, decision and consequences. Dates are when t
 - **Context:** A fixed 7-day session leaves data unreachable before retention deletes it.
 - **Decision (approved, prompt entry 12):** The session ends after 7 days without use, matching retention, and never later than 30 days after creation. The creation time is signed into the cookie and kept on renewal. The Worker re-signs at most once a day, only on user-driven HTTP requests; WebSocket traffic, heartbeats and reconnects never renew. Open WebSockets are closed by the agent when the session expires. Incident cleanup also runs at the 30-day end. Cookie format `v2` (existing `v1` cookies are rejected and replaced with a new session).
 - **Consequences:** A stolen cookie stays usable for at most 30 days. Usage budgets are keyed by the session ID, so renewal does not reset them. Supersedes the fixed 7-day expiry in ADR-006. Details in `docs/DATA-RETENTION.md`.
+
+## ADR-014: Usage budgets enforced at the model call (2026-12-09)
+
+- **Context:** ADR-011 requires a global and a per-session Neuron budget on the Free plan. The Phase 2 approval (prompt entry 09) requires atomic, concurrency-safe reservations, reconciliation that releases unused amounts, a total input-token cap that includes tool results, and graceful failure.
+- **Decision:**
+  - The model is wrapped with an AI SDK middleware (`src/budget-gate.ts`), so every model call, including each tool-call step, passes the same gate. Non-streaming calls are refused by the gate.
+  - The gate fits the input within 6,000 estimated tokens, then reserves the worst case from the turn (1,000 Neurons), the session (2,000 a day, in `SessionDirectory`) and the app (7,000 a day, in a new `UsageLedger` Durable Object named `global`), and settles each reservation to the reported usage afterwards.
+  - Each budget's check and write is one synchronous step inside its Durable Object, which makes it atomic. Unsettled reservations stay charged at their worst case.
+  - Message admission (one every 3 seconds, 20 a day per session) runs before any model work.
+  - Refusals return a fixed reply without calling the model.
+  - The current incident record (bounded to 4,000 characters) goes into the system prompt each turn as delimited data. The planned `getIncidentContext` tool was removed: in manual testing Llama 3.3 called it even for "hello", spending a model step on every message.
+  - A finding is stored only if its evidence quotes the user's own words or the incident record, checked in code, because in manual testing the model recorded evidence nobody had given it.
+- **Alternatives considered:** checking only once per turn (misses tool-call steps), a single Durable Object for all budgets (makes one object a hot spot for every session), and the Workers Rate Limiting binding (approximate counts, not suitable for budgets).
+- **Consequences:** One extra Durable Object class (migration `v3`, SQLite, Free plan). Every model call adds two internal Durable Object requests before and two after, well within the Free plan's 100,000 a day at this scale. Details and limitations in `docs/COSTS.md`.

@@ -12,10 +12,17 @@ import {
 } from "agents";
 import { AIChatAgent, type OnChatMessageOptions } from "@cloudflare/ai-chat";
 import { createAI } from "agents/models/ai-sdk";
-import { convertToModelMessages, stepCountIs, streamText } from "ai";
+import {
+  convertToModelMessages,
+  stepCountIs,
+  streamText,
+  wrapLanguageModel
+} from "ai";
+import { admissionMessage, budgetGate, type BudgetLedger } from "./budget-gate";
 import {
   confirmResolution,
   createIncident,
+  incidentSnapshot,
   incidentTools,
   type IncidentInput,
   type IncidentSummary,
@@ -34,10 +41,11 @@ import {
 import {
   limitMessages,
   modelCallSettings,
-  SYSTEM_PROMPT
+  systemPrompt
 } from "./model-request";
 import { fixedReply } from "./replies";
 import { nowSeconds } from "./retention";
+import { GLOBAL_LEDGER_NAME } from "./usage-ledger";
 import {
   CLOSE_SESSION_EXPIRED,
   type ConnectionSession,
@@ -95,6 +103,26 @@ export class IncidentAgent extends AIChatAgent<Env> {
 
   private directory() {
     return getAgentByName(this.env.SessionDirectory, this.owner.sessionId);
+  }
+
+  /** Budget ledgers for the model-call gate: this session's and the app's. */
+  private ledgers(): { session: BudgetLedger; global: BudgetLedger } {
+    const ledger = (
+      get: () => Promise<{
+        reserve: BudgetLedger["reserve"];
+        settle: BudgetLedger["settle"];
+      }>
+    ): BudgetLedger => ({
+      reserve: async (id, neurons, now) =>
+        (await get()).reserve(id, neurons, now),
+      settle: async (id, neurons) => (await get()).settle(id, neurons)
+    });
+    return {
+      session: ledger(() => this.directory()),
+      global: ledger(() =>
+        getAgentByName(this.env.UsageLedger, GLOBAL_LEDGER_NAME)
+      )
+    };
   }
 
   /** Called by the Worker (internal RPC) right after the directory accepted the incident. */
@@ -188,12 +216,35 @@ export class IncidentAgent extends AIChatAgent<Env> {
       );
     }
 
+    // Message rate limit, counted per session before any model work.
+    const refused = admissionMessage(
+      await (await this.directory()).admitMessage(nowSeconds())
+    );
+    if (refused) return fixedReply(refused);
+
     const ai = createAI({ binding: this.env.AI });
-    const handlers = toolHandlers(this.store, nowSeconds);
+    const handlers = toolHandlers(this.store, nowSeconds, () =>
+      this.messages
+        .filter((message) => message.role === "user")
+        .flatMap((message) =>
+          message.parts.flatMap((part) =>
+            part.type === "text" ? [part.text] : []
+          )
+        )
+    );
+    // Every model call in this turn passes the budget gate (budget-gate.ts).
+    const model = wrapLanguageModel({
+      model: ai(MODEL_ID),
+      middleware: budgetGate({
+        ...this.ledgers(),
+        clock: nowSeconds,
+        log: (event) => console.log(JSON.stringify(event))
+      })
+    });
 
     const result = streamText({
-      model: ai(MODEL_ID),
-      system: SYSTEM_PROMPT,
+      model,
+      system: systemPrompt(incidentSnapshot(this.store)),
       messages: await convertToModelMessages(limitMessages(this.messages)),
       // Only server-defined tools. Tools a client sends are ignored.
       tools: incidentTools(handlers),

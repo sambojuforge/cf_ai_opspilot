@@ -26,6 +26,10 @@
       {
         "class_name": "SessionDirectory",
         "name": "SessionDirectory"
+      },
+      {
+        "class_name": "UsageLedger",
+        "name": "UsageLedger"
       }
     ]
   },
@@ -40,6 +44,11 @@
       "deleted_classes": ["ChatAgent"],
       "new_sqlite_classes": ["IncidentAgent", "SessionDirectory"],
       "tag": "v2"
+    },
+    {
+      // Phase 2, commit 3: the global daily Neuron budget (ADR-014).
+      "new_sqlite_classes": ["UsageLedger"],
+      "tag": "v3"
     }
   ],
   "observability": {

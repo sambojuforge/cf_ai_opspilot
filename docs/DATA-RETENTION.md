@@ -1,20 +1,22 @@
 # Session lifecycle, data retention and deletion
 
-| Field   | Value                                                     |
-| ------- | --------------------------------------------------------- |
-| Status  | Implemented on `dev` (Phase 2, commit 2). Not deployed.   |
-| Decided | 2026-12-09, prompt entries 11 and 12; ADR-012 and ADR-013 |
+| Field   | Value                                                          |
+| ------- | -------------------------------------------------------------- |
+| Status  | Implemented on `dev` (Phase 2, commits 2 and 3). Not deployed. |
+| Decided | 2026-12-09, prompt entries 11 and 12; ADR-012 and ADR-013      |
 
 OpsPilot AI uses anonymous sessions and synthetic incident data. It keeps that data only while it is reachable and in use.
 
 ## What is stored
 
-| Data                                                      | Where                                                  |
-| --------------------------------------------------------- | ------------------------------------------------------ |
-| Conversation history                                      | The incident's IncidentAgent (Durable Object SQLite)   |
-| Incident record, timeline, findings, tool-call count      | The same IncidentAgent                                 |
-| Incident index (id, title, severity, status, last update) | The session's SessionDirectory (Durable Object SQLite) |
-| Session cookie                                            | The browser only. The server stores no session table.  |
+| Data                                                                                         | Where                                                            |
+| -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Conversation history                                                                         | The incident's IncidentAgent (Durable Object SQLite)             |
+| Incident record, timeline, findings, tool-call count                                         | The same IncidentAgent                                           |
+| Incident index (id, title, severity, status, last update)                                    | The session's SessionDirectory (Durable Object SQLite)           |
+| Usage counters (today's reservation ids and Neuron counts, message count, last message time) | The session's SessionDirectory. Only the current UTC day is kept |
+| Global usage counters (random reservation ids and Neuron counts, no session ids)             | The app's single UsageLedger. Only the current UTC day is kept   |
+| Session cookie                                                                               | The browser only. The server stores no session table.            |
 
 ## Automatic deletion
 
@@ -32,7 +34,7 @@ OpsPilot AI uses anonymous sessions and synthetic incident data. It keeps that d
 | Renewal         | Re-signed at most once a day, only on user-driven HTTP requests (opening the app, creating or deleting incidents, sending a message)                                                                                   | `needsRefresh`, `withRefreshedCookie` in `src/server.ts`                              |
 | Not renewal     | WebSocket traffic, heartbeats, automatic reconnects and alarms                                                                                                                                                         | Agents never set cookies                                                              |
 | Open WebSockets | The Worker passes the verified expiry to the agent on connect (client copies of the header are stripped). The agent closes the connection when the session expires, using an alarm; reconnecting needs a valid cookie. | `src/session-binding.ts`, `IncidentAgent.onConnect`                                   |
-| Budgets         | Usage budgets (commit 3) are keyed by the session ID, which renewal never changes, so renewal cannot reset them                                                                                                        | `src/session.ts`                                                                      |
+| Budgets         | Usage budgets are kept in the session's SessionDirectory, which is named by the session ID. Renewal never changes the ID, so it cannot reset them                                                                      | `src/session-directory.ts`, `src/budget-gate.ts`                                      |
 
 The cookie keeps `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict` and `Path=/`, and its `Max-Age` matches the session's own expiry. Existing `v1` cookies are rejected and replaced by a new session.
 
@@ -40,6 +42,7 @@ The cookie keeps `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict` and `Path=/`
 
 - **Delete incident** removes one incident. **Delete all my incidents** removes every incident in the session. Both ask for confirmation first.
 - **Coverage:** conversation history, incident record, timeline, findings, agent state, the agent's SQLite storage and alarms, and the directory entry.
+- **Not covered:** the session's usage counters, which hold no incident content. Deleting incidents must not reset the daily budget, so they stay until the next UTC day or until the session's directory expires.
 - **Order:** the agent is purged first, then the directory entry is removed. If purging fails, the entry stays so the user can retry, and the retention alarm still deletes it later.
 - **Idempotent and concurrency-safe:** repeating a delete, or two overlapping deletes, give the same result. Deleting an incident that is already gone returns success.
 - **No recreation:** on purge the agent writes a tombstone, stops any in-flight model turn, closes every WebSocket, and wipes its records at once. The remaining storage is torn down by `destroy()` in the agent's own alarm moments later. Until then, and afterwards, new connections are refused because the incident is no longer active and is no longer in the session's directory.

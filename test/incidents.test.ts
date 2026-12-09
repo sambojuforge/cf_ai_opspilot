@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  boundContext,
+  isQuotedEvidence,
+  MIN_EVIDENCE_CHARS,
   confirmResolution,
   createIncident,
   newIncidentId,
@@ -7,7 +10,10 @@ import {
   toolHandlers
 } from "../src/incidents";
 import { SqlIncidentStore } from "../src/incident-store";
-import { MAX_TOOL_CALLS_PER_INCIDENT } from "../src/limits";
+import {
+  MAX_TOOL_CALLS_PER_INCIDENT,
+  MAX_TOOL_RESULT_CHARS
+} from "../src/limits";
 import { memorySql } from "./support/sqlite";
 
 const NOW = 1_800_000_000;
@@ -18,10 +24,19 @@ const INPUT = {
   description: "Synthetic test incident."
 };
 
+const userText = ["Hi. Since 14:00 the checkout page returns 502 errors."];
+
 function setup(description = INPUT.description) {
   const store = new SqlIncidentStore(memorySql());
   createIncident(store, newIncidentId(), { ...INPUT, description }, NOW);
-  return { store, tools: toolHandlers(store, () => NOW + 10) };
+  return {
+    store,
+    tools: toolHandlers(
+      store,
+      () => NOW + 10,
+      () => userText
+    )
+  };
 }
 
 describe("incident records (SQLite)", () => {
@@ -56,8 +71,8 @@ describe("incident records (SQLite)", () => {
     const { store, tools } = setup();
     expect(
       tools.recordFinding({
-        summary: "Origin refuses connections",
-        evidence: "Synthetic",
+        summary: "Checkout fails with 502",
+        evidence: "the checkout page returns 502 errors",
         confidence: "high"
       })
     ).toEqual({ recorded: true });
@@ -70,6 +85,9 @@ describe("incident records (SQLite)", () => {
       status: "identified",
       changed: true
     });
+    expect(
+      tools.updateIncidentStatus({ status: "identified", reason: "Same" })
+    ).toMatchObject({ status: "identified", changed: false });
     expect(store.get()?.status).toBe("identified");
     expect(store.recentFindings(10)).toHaveLength(1);
     expect(
@@ -144,12 +162,74 @@ describe("resolution needs the user's confirmation", () => {
 describe("tool-call cap", () => {
   it("stops tools after the per-incident limit", () => {
     const { store, tools } = setup();
+    const update = () =>
+      tools.updateIncidentStatus({ status: "monitoring", reason: "Checking" });
     for (let i = 0; i < MAX_TOOL_CALLS_PER_INCIDENT; i++) {
-      expect(tools.getIncidentContext()).not.toHaveProperty("error");
+      expect(update()).not.toHaveProperty("error");
     }
-    expect(tools.getIncidentContext()).toMatchObject({
-      error: "tool_limit_reached"
-    });
+    expect(update()).toMatchObject({ error: "tool_limit_reached" });
     expect(store.get()?.toolCalls).toBe(MAX_TOOL_CALLS_PER_INCIDENT);
+  });
+});
+
+describe("boundContext", () => {
+  it("keeps the incident record sent to the model within the size cap, dropping oldest entries", () => {
+    const entry = (i: number) => ({
+      at: i,
+      author: "agent" as const,
+      kind: "finding" as const,
+      text: `entry ${i} ${"e".repeat(400)}`
+    });
+    const finding = (i: number) => ({
+      at: i,
+      summary: `finding ${i}`,
+      evidence: "v".repeat(900),
+      confidence: "low" as const
+    });
+    const result = boundContext({
+      incident: { title: "Synthetic outage" },
+      timeline: Array.from({ length: 20 }, (_, i) => entry(i)),
+      findings: Array.from({ length: 20 }, (_, i) => finding(i))
+    });
+    const json = JSON.stringify(result);
+    expect(json.length).toBeLessThanOrEqual(MAX_TOOL_RESULT_CHARS);
+    expect(json).toContain("Synthetic outage");
+    expect(json).toContain("entry 19");
+    expect(json).not.toContain("entry 0 ");
+    expect(result.olderEntriesOmitted).toBeGreaterThan(0);
+  });
+
+  it("leaves a small result unchanged", () => {
+    const small = { incident: { title: "t" }, timeline: [], findings: [] };
+    expect(boundContext(small)).toEqual(small);
+  });
+});
+
+describe("finding evidence", () => {
+  it("rejects evidence the user never gave, and records nothing", () => {
+    const { store, tools } = setup();
+    expect(
+      tools.recordFinding({
+        summary: "Config change",
+        evidence: "Changes were made to the server configuration",
+        confidence: "medium"
+      })
+    ).toMatchObject({ error: "evidence_not_found" });
+    expect(store.recentFindings(10)).toHaveLength(0);
+  });
+
+  it("accepts exact quotes regardless of case, quotes and spacing", () => {
+    expect(
+      isQuotedEvidence('"The  CHECKOUT page returns 502 errors."', userText)
+    ).toBe(true);
+    expect(
+      isQuotedEvidence("Synthetic test incident", [INPUT.description])
+    ).toBe(true);
+  });
+
+  it("rejects quotes that are too short to be evidence", () => {
+    // A greeting such as "hello" is never enough to support a finding.
+    expect(isQuotedEvidence("hello", ["hello"])).toBe(false);
+    expect(MIN_EVIDENCE_CHARS).toBeGreaterThan("hello".length);
   });
 });

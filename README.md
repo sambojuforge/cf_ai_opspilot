@@ -9,12 +9,14 @@ It is an independent portfolio project for a Cloudflare engineering assignment. 
 ## What works today
 
 - Chat UI (React, Vite) talking to an agent over a WebSocket.
-- One agent per conversation, built on the Cloudflare Agents SDK and backed by a SQLite Durable Object that persists the conversation.
-- Llama 3.3 70B on Workers AI, with usage caps on every call: output tokens, context size, message length and model steps ([src/limits.ts](src/limits.ts)).
+- Anonymous sessions in a signed, `HttpOnly`, `Secure` cookie, and one agent per incident, built on the Cloudflare Agents SDK and backed by a SQLite Durable Object that keeps the conversation, the incident record, its timeline and findings.
+- Agent tools to read the incident, record findings and update its status. The agent can only propose resolving an incident; the user confirms.
+- Automatic deletion after 7 days without activity, and user deletion of one or all incidents ([docs/DATA-RETENTION.md](docs/DATA-RETENTION.md)).
+- Llama 3.3 70B on Workers AI behind one usage gate: input and output token caps, per-turn, per-session and global daily Neuron budgets with atomic reservations, and message rate limits, with a plain message when a limit is reached ([docs/COSTS.md](docs/COSTS.md), [src/limits.ts](src/limits.ts)).
 - Tests with a mocked model, so CI never calls Workers AI.
 - CI on every push: format, lint, typecheck, tests, build, dependency audit and a Gitleaks secret scan of the full history.
 
-Diagnostic tools (DNS and HTTP checks), incident records, usage budgets and the incident dashboard are planned for Phases 2 to 5.
+Still to come: the incident sidebar and create form (Phase 2), the model evaluation, diagnostic tools (DNS and HTTP checks, Phase 3) and the incident dashboard (Phases 4 and 5).
 
 ## Tech stack
 

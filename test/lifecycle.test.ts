@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { createIncident, toolHandlers } from "../src/incidents";
+import {
+  createIncident,
+  incidentSnapshot,
+  toolHandlers
+} from "../src/incidents";
 import {
   IncidentLifecycle,
   type LifecyclePorts
@@ -140,11 +144,16 @@ describe("automatic expiry", () => {
 describe("manual deletion", () => {
   it("wipes records, disconnects clients and schedules teardown", async () => {
     const t = setup();
-    toolHandlers(t.store, () => NOW).recordFinding({
+    toolHandlers(
+      t.store,
+      () => NOW,
+      () => ["checkout returns 502 errors"]
+    ).recordFinding({
       summary: "s",
-      evidence: "e",
+      evidence: "returns 502 errors",
       confidence: "low"
     });
+    expect(t.store.recentFindings(10)).toHaveLength(1);
     await t.lifecycle.purge();
     expect(t.store.get()).toBeNull();
     expect(t.store.recentFindings(10)).toEqual([]);
@@ -170,9 +179,17 @@ describe("manual deletion", () => {
     expect(t.lifecycle.active()).toBeNull();
     await t.lifecycle.touch();
     expect(t.ports.directory.sync).not.toHaveBeenCalled();
-    expect(toolHandlers(t.store, () => NOW).getIncidentContext()).toEqual({
-      error: "no_incident"
-    });
+    expect(
+      toolHandlers(
+        t.store,
+        () => NOW,
+        () => []
+      ).updateIncidentStatus({
+        status: "identified",
+        reason: "Late tool call"
+      })
+    ).toEqual({ error: "no_incident" });
+    expect(incidentSnapshot(t.store)).toBeNull();
     expect(t.store.get()).toBeNull();
   });
 });

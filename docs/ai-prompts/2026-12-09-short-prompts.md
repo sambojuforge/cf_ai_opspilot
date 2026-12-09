@@ -109,6 +109,48 @@ Note: this message described how the owner's local folders are stored and backed
 
 > It shows disconnected on safari and I cannot enter the text
 
+**4:14 PM.** Context: the owner quoted Claude's earlier test instructions back in the same message; the quoted text is Claude's and is omitted.
+
+> I have not ran these commands
+
+**4:27 PM and 4:28 PM.** Two messages of screenshots from the Chrome test of Phase 2, commit 2, with no text. Omitted.
+
+**4:33 PM.** Context: Claude had said it was starting Phase 2, commit 3 but had not yet begun the work. Claude confirmed this and started.
+
+> Are you working on Commit 3 because I am not seeing your working status here
+
+**4:51 PM.** A screenshot was attached and is omitted. It showed the model calling all three incident tools in reply to "hello", including a status update that changed nothing and a finding with no evidence. Claude added a server-side evidence check and changed the prompt.
+
+> If I am entering hello, I am getting this
+
+**4:52 PM**
+
+> i think it is giving reponses to old prompts even though i am just saying hello now
+
+**4:57 PM.** A screenshot was attached and is omitted. It showed the model reading the new incident with `getIncidentContext` and asking "What is happening with the incident?". Claude explained that this referred to the new, empty incident and reworded the greeting instruction.
+
+> I deleted the incident and started the npm run dev again, but I am still getting this, why is asking for previous incident when I am just saying hello?
+
+**4:59 PM.** A screenshot was attached and is omitted. The reply was correct, but the model still called `getIncidentContext` first. Claude moved the incident record into the model's instructions so that no tool call is needed to read it.
+
+> I am still getting this
+
+**5:02 PM.** A screenshot was attached and is omitted. It showed a text-only reply asking the user to describe the problem.
+
+> I deleted the incident, I refreshed the page, now it shows correctly
+
+**5:06 PM.** A screenshot was attached and is omitted. Context: Claude had asked the owner to send two messages less than 3 seconds apart.
+
+> I think I cannot do that since the prompt is disabled until I respond and it is taking like 3 seconds to respond I guess
+
+**5:09 PM.** Two screenshots were attached and are omitted: the rate-limit reply in a second tab, and a reply in which the model called `getIncidentContext` again. Claude removed that tool.
+
+> I got this please wait message but strangely I got this below message incident message among the hello responses
+
+**5:13 PM.** A screenshot was attached and is omitted. The reply began "No function call is needed for a greeting", so Claude told the model never to mention tools to the user.
+
+> i deleted the incident and now it is working as expected, if this is good, let move to next steps
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

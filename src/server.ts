@@ -28,6 +28,7 @@ import {
 
 export { IncidentAgent } from "./incident-agent";
 export { SessionDirectory } from "./session-directory";
+export { UsageLedger } from "./usage-ledger";
 
 /** Largest accepted JSON body for incident creation, in bytes. */
 const MAX_BODY_BYTES = 8_192;

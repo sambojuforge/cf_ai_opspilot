@@ -1,13 +1,26 @@
 /**
  * SessionDirectory: one per anonymous session, never routable from a browser.
- * Holds the session's incident index. The Worker and the session's own
+ * Holds the session's incident index, its daily Neuron budget and its chat
+ * message rate limit. All are keyed by this object, which is named by the
+ * session id, so renewing the session cookie never resets them. The Worker and the session's own
  * IncidentAgents reach it through internal stubs only.
  * Cleanup uses this object's own Durable Object alarm (no cron, no polling).
  */
 import { Agent } from "agents";
 import { SqlDirectoryStore } from "./directory-store";
 import type { IncidentSummary } from "./incidents";
+import {
+  MIN_SECONDS_BETWEEN_MESSAGES,
+  SESSION_DAILY_MESSAGES,
+  SESSION_DAILY_NEURONS
+} from "./limits";
 import { expiryCheck, nowSeconds } from "./retention";
+import {
+  type Admission,
+  type Reservation,
+  SqlMessageLimiter,
+  SqlUsageStore
+} from "./usage";
 
 export class SessionDirectory extends Agent<Env> {
   private storeInstance: SqlDirectoryStore | undefined;
@@ -15,6 +28,43 @@ export class SessionDirectory extends Agent<Env> {
   private get store(): SqlDirectoryStore {
     this.storeInstance ??= new SqlDirectoryStore(this.ctx.storage.sql);
     return this.storeInstance;
+  }
+
+  private usageInstance: SqlUsageStore | undefined;
+  private limiterInstance: SqlMessageLimiter | undefined;
+
+  private get usage(): SqlUsageStore {
+    this.usageInstance ??= new SqlUsageStore(
+      this.ctx.storage.sql,
+      SESSION_DAILY_NEURONS
+    );
+    return this.usageInstance;
+  }
+
+  private get limiter(): SqlMessageLimiter {
+    this.limiterInstance ??= new SqlMessageLimiter(
+      this.ctx.storage.sql,
+      SESSION_DAILY_MESSAGES,
+      MIN_SECONDS_BETWEEN_MESSAGES
+    );
+    return this.limiterInstance;
+  }
+
+  /** Counts one chat message against the session's rate limits. */
+  admitMessage(now: number): Admission {
+    return this.limiter.admit(now);
+  }
+
+  reserve(id: string, neurons: number, now: number): Reservation {
+    return this.usage.reserve(id, neurons, now);
+  }
+
+  settle(id: string, neurons: number): void {
+    this.usage.settle(id, neurons);
+  }
+
+  remainingNeurons(): number {
+    return this.usage.remaining(nowSeconds());
   }
 
   list(): IncidentSummary[] {
