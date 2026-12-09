@@ -27,6 +27,7 @@ Requirements: Node.js (current or LTS), a Cloudflare account on the Free plan, a
 ```bash
 npm ci
 npx wrangler login
+umask 077 && printf 'SESSION_SECRET=%s\n' "$(openssl rand -base64 32)" > .dev.vars
 npm run dev
 ```
 

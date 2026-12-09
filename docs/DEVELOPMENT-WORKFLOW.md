@@ -39,7 +39,18 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 - **Never use the dev server's tunnel shortcut.** The Cloudflare Vite plugin prints "press t + enter to start tunnel". That would expose the local app on a public URL, which this project does not allow. Only `b` (list bindings) and `h` (help) are used.
 - There is no `deploy` npm script. Deployment happens only through the production workflow from `main` (see below).
 - Local state lives in `.wrangler/state` (git-ignored) and never mixes with production state.
-- Local secrets, when needed, go in `.dev.vars` (git-ignored); `.dev.vars.example` holds placeholders only.
+- Local secrets go in `.dev.vars` (git-ignored, blocked by the pre-commit hook); `.dev.vars.example` holds placeholders only.
+- Create the session-signing secret once, without ever displaying it:
+
+  ```bash
+  umask 077 && printf 'SESSION_SECRET=%s\n' "$(openssl rand -base64 32)" > .dev.vars
+  git check-ignore -q .dev.vars && echo ".dev.vars is ignored"
+  ```
+
+  Production uses a different value, set with `wrangler secret put` at release. Without the secret, the Worker refuses to serve (fails closed).
+
+- The build copies `.dev.vars` into `dist/<worker>/.dev.vars` (Cloudflare Vite plugin behaviour, used by `vite preview`). `dist/` is git-ignored. The release workflow builds without a `.dev.vars` file and must confirm that `dist/` contains none before deploying.
+- **Use Chrome for local development.** The session cookie is `__Host-` prefixed and `Secure`. Chrome stores Secure cookies on `http://127.0.0.1`; Safari does not ([WebKit bug 231035](https://bugs.webkit.org/show_bug.cgi?id=231035), a duplicate of [218980](https://bugs.webkit.org/show_bug.cgi?id=218980)). In Safari the session cookie is dropped, the chat WebSocket is refused with 401, and the UI shows "Disconnected". This is the guard working as designed. There is deliberately no non-Secure development fallback. Safari is verified over HTTPS. Locally trusted HTTPS for development is evaluated in [LOCAL-HTTPS-EVALUATION.md](LOCAL-HTTPS-EVALUATION.md) and is not enabled.
 
 ### Local execution vs remote services
 
@@ -122,5 +133,6 @@ Before the first deploy, `wrangler.jsonc` will set `workers_dev: false` and `pre
 ## Known limitations
 
 - Local development needs network access and a Cloudflare login for Workers AI.
+- Safari cannot hold the Secure session cookie on `http://127.0.0.1`, so local testing uses Chrome (observed 2026-12-09).
 - Local Durable Object and rate-limit behaviour is a simulation; production limits are verified after deployment.
 - Until the repository is public, GitHub cannot enforce environment approvals or branch protection on the free plan.

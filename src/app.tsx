@@ -3,6 +3,7 @@ import { useAgent } from "agents/react";
 import { useAgentChat } from "@cloudflare/ai-chat/react";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import type { ChatAgent } from "./server";
+import { agentName } from "./guard";
 import {
   Badge,
   Button,
@@ -221,7 +222,7 @@ function ToolPartView({
 
 // ── Main chat ─────────────────────────────────────────────────────────
 
-function Chat() {
+function Chat({ sessionId }: { sessionId: string }) {
   const [connected, setConnected] = useState(false);
   const [input, setInput] = useState("");
   const [showDebug, setShowDebug] = useState(false);
@@ -229,6 +230,7 @@ function Chat() {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const agent = useAgent<ChatAgent>({
     agent: "ChatAgent",
+    name: agentName(sessionId, "default"),
     onOpen: useCallback(() => setConnected(true), []),
     onClose: useCallback(() => setConnected(false), []),
     onError: useCallback(
@@ -511,16 +513,45 @@ function Chat() {
   );
 }
 
+function useSession(): { sessionId: string | null; failed: boolean } {
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/session", { credentials: "same-origin" })
+      .then((response) =>
+        response.ok
+          ? (response.json() as Promise<{ sessionId: string }>)
+          : Promise.reject(new Error("session"))
+      )
+      .then((data) => {
+        if (!cancelled) setSessionId(data.sessionId);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+  return { sessionId, failed };
+}
+
+const centered = "flex items-center justify-center h-screen text-kumo-inactive";
+
 export default function App() {
+  const { sessionId, failed } = useSession();
+  if (failed) {
+    return (
+      <div className={centered}>
+        OpsPilot AI is unavailable right now. Please try again later.
+      </div>
+    );
+  }
+  if (!sessionId) return <div className={centered}>Loading...</div>;
   return (
-    <Suspense
-      fallback={
-        <div className="flex items-center justify-center h-screen text-kumo-inactive">
-          Loading...
-        </div>
-      }
-    >
-      <Chat />
+    <Suspense fallback={<div className={centered}>Loading...</div>}>
+      <Chat sessionId={sessionId} />
     </Suspense>
   );
 }

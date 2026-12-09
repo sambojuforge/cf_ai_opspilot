@@ -21,6 +21,9 @@ Cloudflare's assignment asks for the actual AI prompt history. This file indexes
 | 2026-12-09 | [05: Approval of hardened CI and prompt redaction](docs/ai-prompts/2026-12-09-05-ci-and-redaction-approval.md)                  | 1     | Added                                            |
 | 2026-12-09 | [06: Mandatory FinOps and cost-management policy](docs/ai-prompts/2026-12-09-06-finops-policy.md)                               | 1     | Added                                            |
 | 2026-12-09 | [07: License notice, README approach and prompt-history review](docs/ai-prompts/2026-12-09-07-license-and-history-review.md)    | 1     | Added                                            |
-| 2026-12-09 | [Short prompts log](docs/ai-prompts/2026-12-09-short-prompts.md)                                                                | 0–1   | Added; one message redacted, screenshots omitted |
+| 2026-12-09 | [08: Phase 2 clarification questions](docs/ai-prompts/2026-12-09-08-phase2-clarifications.md)                                   | 2     | Added                                            |
+| 2026-12-09 | [09: Phase 2 approval with refinements](docs/ai-prompts/2026-12-09-09-phase2-approval.md)                                       | 2     | Added                                            |
+| 2026-12-09 | [10: Safari cookie limitation and local HTTPS evaluation](docs/ai-prompts/2026-12-09-10-safari-cookie-and-local-https.md)       | 2     | Added                                            |
+| 2026-12-09 | [Short prompts log](docs/ai-prompts/2026-12-09-short-prompts.md)                                                                | 0–2   | Added; one message redacted, screenshots omitted |
 
 Shorter conversational prompts (questions, confirmations and decision-card choices) are recorded verbatim in a per-day log, `docs/ai-prompts/YYYY-MM-DD-short-prompts.md`. Pasted terminal output and screenshots are excluded.

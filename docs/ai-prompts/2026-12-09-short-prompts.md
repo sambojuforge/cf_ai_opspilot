@@ -3,11 +3,11 @@
 | Field | Value |
 |---|---|
 | Date | 2026-12-09 (times are US Central) |
-| Phase | 0 and 1 |
+| Phase | 0 to 2 |
 | AI tool | Claude (Claude Code in a Claude project) |
 | Redactions | One message replaced by a marker; two screenshots omitted (see notes) |
 
-This log records the owner's shorter conversational prompts from the day: questions, confirmations and choices. The longer prompts have their own entries (01 to 06). Each prompt below is copied verbatim, including typos.
+This log records the owner's shorter conversational prompts from the day: questions, confirmations and choices. The longer prompts have their own entries (01 to 10). Each prompt below is copied verbatim, including typos.
 
 **Not included:** pasted terminal output (command results, logs, CI output), screenshots, and a first partial send of the security policy that was immediately re-sent in full (entry 02).
 
@@ -20,6 +20,7 @@ Claude asked some questions as multiple-choice cards. The owner's selections:
 | Approve the nine Phase 0 architecture decisions | "Approve all as recommended" |
 | Which email address to use as the Git commit author | "GitHub noreply address" |
 | How local development should reach Workers AI | "Remote binding (register subdomain)" (followed by entry 04) |
+| How to handle the Secure session cookie in local Safari | Answered in words (entry 10): "Chrome only for local dev" |
 
 Claude also asked when to go live at the custom domain. The owner answered with the revised development and release strategy (entry 03) instead of choosing a card option.
 
@@ -93,6 +94,18 @@ Note: this message described how the owner's local folders are stored and backed
 **3:26 PM.** Context: Claude asked whether to finish the remaining Phase 1 items or move to the Phase 2 design. Claude read this as "finish Phase 1" and said so.
 
 > Start the Phase 1
+
+**3:33 PM.** Context: Phase 1 was committed and CI was green.
+
+> Start the Phase 2
+
+**3:52 PM.** Context: Claude asked for a reload check in Chrome and two `curl` checks. The pasted `curl` output (401, 403) is omitted.
+
+> hello is still there after the reload in the chrome
+
+**3:53 PM.** A Safari screenshot was attached and is omitted.
+
+> It shows disconnected on safari and I cannot enter the text
 
 ## Validation
 
