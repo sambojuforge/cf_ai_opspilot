@@ -1,0 +1,7 @@
+# Gitleaks configuration for OpsPilot AI.
+# Uses the full default rule set. Do not add broad allowlists to make scans pass;
+# a false positive is suppressed only by fingerprint in .gitleaksignore after review.
+title = "OpsPilot AI"
+
+[extend]
+useDefault = true
