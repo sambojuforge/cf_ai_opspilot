@@ -8,27 +8,30 @@ import {
 
 const SESSION = "AAAAAAAAAAAAAAAAAAAAAA";
 const OTHER = "BBBBBBBBBBBBBBBBBBBBBB";
+const INCIDENT = "inc-0123456789abcdef";
 
 describe("authorizeAgent", () => {
   it("allows the caller's own agent", () => {
     expect(
-      authorizeAgent(SESSION, "ChatAgent", agentName(SESSION, "default")).ok
+      authorizeAgent(SESSION, "IncidentAgent", agentName(SESSION, INCIDENT)).ok
     ).toBe(true);
   });
 
   it("refuses another session's agent", () => {
     expect(
-      authorizeAgent(SESSION, "ChatAgent", agentName(OTHER, "default"))
+      authorizeAgent(SESSION, "IncidentAgent", agentName(OTHER, INCIDENT))
     ).toEqual({
       ok: false,
       reason: "owner"
     });
   });
 
-  it("refuses classes that are not routable", () => {
-    expect(
-      authorizeAgent(SESSION, "UsageLedger", agentName(SESSION, "default")).ok
-    ).toBe(false);
+  it("refuses classes that are not routable, including internal ones", () => {
+    for (const className of ["SessionDirectory", "UsageLedger", "ChatAgent"]) {
+      expect(
+        authorizeAgent(SESSION, className, agentName(SESSION, INCIDENT)).ok
+      ).toBe(false);
+    }
   });
 
   it("refuses malformed instance names", () => {
@@ -36,9 +39,11 @@ describe("authorizeAgent", () => {
       SESSION,
       `${SESSION}:`,
       `${SESSION}:../x`,
-      `${SESSION}:${"a".repeat(65)}`
+      `${SESSION}:${"a".repeat(65)}`,
+      `${SESSION}:inc-0123456789ABCDEF`,
+      `${SESSION}:default`
     ]) {
-      expect(authorizeAgent(SESSION, "ChatAgent", name).ok).toBe(false);
+      expect(authorizeAgent(SESSION, "IncidentAgent", name).ok).toBe(false);
     }
   });
 });

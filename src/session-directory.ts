@@ -1,0 +1,84 @@
+/**
+ * SessionDirectory: one per anonymous session, never routable from a browser.
+ * Holds the session's incident index. The Worker and the session's own
+ * IncidentAgents reach it through internal stubs only.
+ * Cleanup uses this object's own Durable Object alarm (no cron, no polling).
+ */
+import { Agent } from "agents";
+import { SqlDirectoryStore } from "./directory-store";
+import type { IncidentSummary } from "./incidents";
+import { expiryCheck, nowSeconds } from "./retention";
+
+export class SessionDirectory extends Agent<Env> {
+  private storeInstance: SqlDirectoryStore | undefined;
+
+  private get store(): SqlDirectoryStore {
+    this.storeInstance ??= new SqlDirectoryStore(this.ctx.storage.sql);
+    return this.storeInstance;
+  }
+
+  list(): IncidentSummary[] {
+    return this.store.list();
+  }
+
+  has(id: string): boolean {
+    return this.store.has(id);
+  }
+
+  ids(): string[] {
+    return this.store.list().map((s) => s.id);
+  }
+
+  async add(
+    summary: IncidentSummary,
+    sessionEndsAt: number
+  ): Promise<{ ok: boolean }> {
+    this.store.setSessionEnd(sessionEndsAt);
+    const ok = this.store.add(summary);
+    if (ok) await this.touch();
+    return { ok };
+  }
+
+  /** Called by the session's IncidentAgent after changes. Ignores removed ids. */
+  async sync(summary: IncidentSummary): Promise<void> {
+    if (this.store.sync(summary)) await this.touch();
+  }
+
+  /** Idempotent. */
+  async remove(id: string): Promise<void> {
+    this.store.remove(id);
+    await this.touch();
+  }
+
+  /** Records activity and moves the retention alarm to 7 days from now. */
+  private async touch(): Promise<void> {
+    const now = nowSeconds();
+    this.store.setMeta("last_activity", String(now));
+    await this.reschedule(
+      expiryCheck(now, now, this.store.sessionEnd()).delaySeconds
+    );
+  }
+
+  private async reschedule(delaySeconds: number): Promise<void> {
+    const previous = this.store.getMeta("expiry_schedule");
+    if (previous) await this.cancelSchedule(previous);
+    const schedule = await this.schedule(delaySeconds, "expire");
+    this.store.setMeta("expiry_schedule", schedule.id);
+  }
+
+  /**
+   * Retention alarm. Every incident change touches the directory, so 7 days
+   * without directory activity means every incident is also past retention
+   * (each one deletes itself on its own alarm). The directory then deletes
+   * itself, including any entry whose own cleanup failed. No AI calls.
+   */
+  async expire(): Promise<void> {
+    const last = Number(this.store.getMeta("last_activity") ?? 0);
+    const check = expiryCheck(last, nowSeconds(), this.store.sessionEnd());
+    if (!check.expired) {
+      await this.reschedule(check.delaySeconds);
+      return;
+    }
+    await this.destroy();
+  }
+}

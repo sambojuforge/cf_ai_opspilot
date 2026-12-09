@@ -1,22 +1,55 @@
 /**
  * Anonymous, signed session cookies.
  *
- * Value format: v1.<sessionId>.<issuedAtSeconds>.<signature>
+ * Value format: v2.<sessionId>.<createdAt>.<refreshedAt>.<signature>
  * - sessionId: 128 random bits, base64url.
- * - signature: HMAC-SHA-256 over "v1.<sessionId>.<issuedAt>" with SESSION_SECRET,
+ * - createdAt / refreshedAt: Unix seconds.
+ * - signature: HMAC-SHA-256 over everything before it, with SESSION_SECRET,
  *   base64url. Verified with crypto.subtle.verify (constant time).
+ *
+ * Lifetime (ADR-013): rolling. A session ends after 7 days without use
+ * (matching incident data retention) and in any case 30 days after creation.
+ * While in use, the Worker re-signs the cookie at most once a day.
  * The cookie carries no personal data and is never sent to the model or logged.
  */
 
 export const SESSION_COOKIE_NAME = "__Host-opspilot_session";
-export const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
+const DAY_SECONDS = 24 * 60 * 60;
+/** Idle limit: matches RETENTION_SECONDS in limits.ts. */
+export const SESSION_IDLE_SECONDS = 7 * DAY_SECONDS;
+/** Absolute limit from creation, however active the session is. */
+export const SESSION_ABSOLUTE_SECONDS = 30 * DAY_SECONDS;
+/** Re-sign the cookie when it was last refreshed longer ago than this. */
+export const SESSION_REFRESH_AFTER_SECONDS = DAY_SECONDS;
 export const MIN_SECRET_BYTES = 32;
-const VERSION = "v1";
+const VERSION = "v2";
 const SESSION_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 
 export interface Session {
   id: string;
-  issuedAt: number;
+  createdAt: number;
+  refreshedAt: number;
+}
+
+/** When the session ends if it is not used again. */
+export function sessionExpiresAt(session: Session): number {
+  return Math.min(
+    session.refreshedAt + SESSION_IDLE_SECONDS,
+    session.createdAt + SESSION_ABSOLUTE_SECONDS
+  );
+}
+
+/** The absolute end of a session; renewals never move it. */
+export function sessionEndsAt(session: Session): number {
+  return session.createdAt + SESSION_ABSOLUTE_SECONDS;
+}
+
+/** Whether to re-sign the cookie on this request (rolling renewal). */
+export function needsRefresh(session: Session, nowSeconds: number): boolean {
+  return (
+    nowSeconds - session.refreshedAt >= SESSION_REFRESH_AFTER_SECONDS &&
+    session.createdAt + SESSION_ABSOLUTE_SECONDS > nowSeconds
+  );
 }
 
 function toBase64Url(bytes: Uint8Array): string {
@@ -67,8 +100,8 @@ function hmacKey(secret: string): Promise<CryptoKey> {
   return key;
 }
 
-function payload(id: string, issuedAt: number): string {
-  return `${VERSION}.${id}.${issuedAt}`;
+function payload(session: Session): string {
+  return `${VERSION}.${session.id}.${session.createdAt}.${session.refreshedAt}`;
 }
 
 export function newSessionId(): string {
@@ -82,9 +115,9 @@ export async function signSession(
   const signature = await crypto.subtle.sign(
     "HMAC",
     await hmacKey(secret),
-    new TextEncoder().encode(payload(session.id, session.issuedAt))
+    new TextEncoder().encode(payload(session))
   );
-  return `${payload(session.id, session.issuedAt)}.${toBase64Url(new Uint8Array(signature))}`;
+  return `${payload(session)}.${toBase64Url(new Uint8Array(signature))}`;
 }
 
 /** Returns the session if the value is well formed, correctly signed and not expired. */
@@ -94,27 +127,34 @@ export async function verifySession(
   nowSeconds: number
 ): Promise<Session | null> {
   const parts = value.split(".");
-  if (parts.length !== 4) return null;
-  const [version, id, issuedAtText, signatureText] = parts as [
+  if (parts.length !== 5) return null;
+  const [version, id, createdText, refreshedText, signatureText] = parts as [
+    string,
     string,
     string,
     string,
     string
   ];
   if (version !== VERSION || !SESSION_ID_PATTERN.test(id)) return null;
-  if (!/^\d{1,12}$/.test(issuedAtText)) return null;
-  const issuedAt = Number(issuedAtText);
-  if (issuedAt > nowSeconds + 60) return null;
-  if (nowSeconds - issuedAt > SESSION_MAX_AGE_SECONDS) return null;
+  if (!/^\d{1,12}$/.test(createdText) || !/^\d{1,12}$/.test(refreshedText))
+    return null;
+  const session = {
+    id,
+    createdAt: Number(createdText),
+    refreshedAt: Number(refreshedText)
+  };
+  if (session.refreshedAt < session.createdAt) return null;
+  if (session.refreshedAt > nowSeconds + 60) return null;
+  if (nowSeconds >= sessionExpiresAt(session)) return null;
   const signature = fromBase64Url(signatureText);
   if (!signature || signature.length !== 32) return null;
   const valid = await crypto.subtle.verify(
     "HMAC",
     await hmacKey(secret),
     signature,
-    new TextEncoder().encode(payload(id, issuedAt))
+    new TextEncoder().encode(payload(session))
   );
-  return valid ? { id, issuedAt } : null;
+  return valid ? session : null;
 }
 
 export function readCookie(request: Request, name: string): string | null {
@@ -129,6 +169,12 @@ export function readCookie(request: Request, name: string): string | null {
   return null;
 }
 
-export function sessionCookieHeader(value: string): string {
-  return `${SESSION_COOKIE_NAME}=${value}; Max-Age=${SESSION_MAX_AGE_SECONDS}; Path=/; HttpOnly; Secure; SameSite=Strict`;
+/** Set-Cookie value. Max-Age matches the session's own expiry. */
+export function sessionCookieHeader(
+  value: string,
+  session: Session,
+  nowSeconds: number
+): string {
+  const maxAge = Math.max(0, sessionExpiresAt(session) - nowSeconds);
+  return `${SESSION_COOKIE_NAME}=${value}; Max-Age=${maxAge}; Path=/; HttpOnly; Secure; SameSite=Strict`;
 }

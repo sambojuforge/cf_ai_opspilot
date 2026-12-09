@@ -1,48 +1,36 @@
-import { createAI } from "agents/models/ai-sdk";
-import { routeAgentRequest } from "agents";
-import { AIChatAgent, type OnChatMessageOptions } from "@cloudflare/ai-chat";
-import { convertToModelMessages, stepCountIs, streamText } from "ai";
-import { authorizeAgent, isSameOrigin, needsOriginCheck } from "./guard";
+import { getAgentByName, routeAgentRequest } from "agents";
+import {
+  agentName,
+  authorizeAgent,
+  isSameOrigin,
+  needsOriginCheck
+} from "./guard";
+import {
+  deleteAllIncidents,
+  deleteIncident,
+  type DeletionPorts
+} from "./deletion";
+import { IncidentInputSchema, isIncidentId, newIncidentId } from "./incidents";
+import { stripSessionHeaders, withSessionHeaders } from "./session-binding";
 import {
   assertSecret,
   newSessionId,
   readCookie,
   SESSION_COOKIE_NAME,
-  SESSION_MAX_AGE_SECONDS,
+  needsRefresh,
+  type Session,
   sessionCookieHeader,
+  sessionEndsAt,
+  sessionExpiresAt,
   signSession,
   verifySession
 } from "./session";
-import { MAX_PERSISTED_MESSAGES, MAX_STEPS, MODEL_ID } from "./limits";
-import {
-  limitMessages,
-  modelCallSettings,
-  SYSTEM_PROMPT
-} from "./model-request";
 
-/**
- * One chat agent per conversation, backed by a SQLite Durable Object.
- * The class keeps its starter name, ChatAgent, so no storage migration is
- * needed; Phase 2 replaces it with IncidentAgent through a planned migration.
- */
-export class ChatAgent extends AIChatAgent<Env> {
-  maxPersistedMessages = MAX_PERSISTED_MESSAGES;
+export { IncidentAgent } from "./incident-agent";
+export { SessionDirectory } from "./session-directory";
 
-  async onChatMessage(_onFinish: unknown, options?: OnChatMessageOptions) {
-    const ai = createAI({ binding: this.env.AI });
-
-    const result = streamText({
-      model: ai(MODEL_ID),
-      system: SYSTEM_PROMPT,
-      messages: await convertToModelMessages(limitMessages(this.messages)),
-      ...modelCallSettings,
-      stopWhen: stepCountIs(MAX_STEPS),
-      abortSignal: options?.abortSignal
-    });
-
-    return result.toUIMessageStreamResponse();
-  }
-}
+/** Largest accepted JSON body for incident creation, in bytes. */
+const MAX_BODY_BYTES = 8_192;
 
 const JSON_HEADERS = {
   "Content-Type": "application/json",
@@ -74,16 +62,31 @@ export default {
 
     if (url.pathname.startsWith("/agents/")) {
       if (!session) return deny(401, "no_session");
-      const check = (
+      const check = async (
         _req: Request,
         route: { className: string; name: string }
-      ) =>
-        authorizeAgent(session.id, route.className, route.name).ok
+      ) => {
+        const auth = authorizeAgent(session.id, route.className, route.name);
+        if (!auth.ok) return deny(403, "forbidden");
+        // The incident must exist in this session's own directory.
+        const directory = await getAgentByName(
+          env.SessionDirectory,
+          session.id
+        );
+        return (await directory.has(auth.instanceId))
           ? undefined
-          : deny(403, "forbidden");
+          : deny(404, "not_found");
+      };
       return (
-        (await routeAgentRequest(request, env, {
-          onBeforeConnect: check,
+        (await routeAgentRequest(stripSessionHeaders(request), env, {
+          // WebSockets carry the session's expiry so the agent can close
+          // them when it ends. Connecting never renews the session.
+          onBeforeConnect: async (req, route) =>
+            (await check(req, route)) ??
+            withSessionHeaders(req, {
+              expiresAt: sessionExpiresAt(session),
+              endsAt: sessionEndsAt(session)
+            }),
           onBeforeRequest: check
         })) ?? deny(404, "not_found")
       );
@@ -91,25 +94,158 @@ export default {
 
     if (url.pathname === "/api/session") {
       if (request.method !== "GET") return deny(405, "method_not_allowed");
-      const current = session ?? { id: newSessionId(), issuedAt: now };
-      const headers = new Headers(JSON_HEADERS);
-      if (!session) {
-        headers.set(
-          "Set-Cookie",
-          sessionCookieHeader(await signSession(current, secret))
-        );
-      }
-      return Response.json(
+      const current: Session = session ?? {
+        id: newSessionId(),
+        createdAt: now,
+        refreshedAt: now
+      };
+      const response = Response.json(
         {
           sessionId: current.id,
-          expiresAt: new Date(
-            (current.issuedAt + SESSION_MAX_AGE_SECONDS) * 1000
-          ).toISOString()
+          expiresAt: new Date(sessionExpiresAt(current) * 1000).toISOString()
         },
-        { headers }
+        { headers: JSON_HEADERS }
       );
+      return session
+        ? withRefreshedCookie(response, session, secret, now)
+        : withCookie(response, current, secret, now);
+    }
+
+    if (
+      url.pathname === "/api/incidents" ||
+      url.pathname.startsWith("/api/incidents/")
+    ) {
+      if (!session) return deny(401, "no_session");
+      const response = await handleIncidents(
+        request,
+        env,
+        session,
+        url.pathname
+      );
+      return withRefreshedCookie(response, session, secret, now);
     }
 
     return deny(404, "not_found");
   }
 } satisfies ExportedHandler<Env>;
+
+/**
+ * Incident API. Every operation acts only on the caller's own session,
+ * taken from the verified cookie, never from the request.
+ */
+async function handleIncidents(
+  request: Request,
+  env: Env,
+  session: Session,
+  pathname: string
+): Promise<Response> {
+  const sessionId = session.id;
+  const directory = await getAgentByName(env.SessionDirectory, sessionId);
+  const incidentAgent = (id: string) =>
+    getAgentByName(env.IncidentAgent, agentName(sessionId, id));
+  const ports: DeletionPorts = {
+    ids: () => directory.ids(),
+    has: (id) => directory.has(id),
+    purge: async (id) => (await incidentAgent(id)).purge(),
+    remove: (id) => directory.remove(id)
+  };
+
+  if (pathname === "/api/incidents") {
+    if (request.method === "GET") {
+      return Response.json(
+        { incidents: await directory.list() },
+        { headers: JSON_HEADERS }
+      );
+    }
+
+    if (request.method === "POST") {
+      const body = await readJson(request);
+      const parsed = IncidentInputSchema.safeParse(body);
+      if (!parsed.success) return deny(400, "invalid_input");
+      const id = newIncidentId();
+      const now = Math.floor(Date.now() / 1000);
+      const endsAt = sessionEndsAt(session);
+      const added = await directory.add(
+        {
+          id,
+          title: parsed.data.title,
+          severity: parsed.data.severity,
+          status: "investigating",
+          updatedAt: now
+        },
+        endsAt
+      );
+      if (!added.ok) return deny(409, "incident_limit");
+      try {
+        const summary = await (
+          await incidentAgent(id)
+        ).initialize(parsed.data, endsAt);
+        return Response.json(summary, { status: 201, headers: JSON_HEADERS });
+      } catch {
+        await directory.remove(id);
+        return deny(500, "create_failed");
+      }
+    }
+
+    if (request.method === "DELETE") {
+      // Delete all of this session's incident history.
+      const result = await deleteAllIncidents(ports);
+      return result.failed.length === 0
+        ? new Response(null, { status: 204, headers: JSON_HEADERS })
+        : Response.json(
+            { error: "partial_failure", remaining: result.failed.length },
+            { status: 500, headers: JSON_HEADERS }
+          );
+    }
+
+    return deny(405, "method_not_allowed");
+  }
+
+  const id = pathname.slice("/api/incidents/".length);
+  if (!isIncidentId(id)) return deny(404, "not_found");
+  if (request.method !== "DELETE") return deny(405, "method_not_allowed");
+  // Idempotent: deleting an incident that is already gone also returns 204.
+  await deleteIncident(ports, id);
+  return new Response(null, { status: 204, headers: JSON_HEADERS });
+}
+
+/** Reads a small JSON body; anything too large or malformed becomes null. */
+async function readJson(request: Request): Promise<unknown> {
+  if (!request.headers.get("Content-Type")?.startsWith("application/json"))
+    return null;
+  const declared = Number(request.headers.get("Content-Length") ?? "0");
+  if (declared > MAX_BODY_BYTES) return null;
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function withCookie(
+  response: Response,
+  session: Session,
+  secret: string,
+  now: number
+): Promise<Response> {
+  const headers = new Headers(response.headers);
+  headers.append(
+    "Set-Cookie",
+    sessionCookieHeader(await signSession(session, secret), session, now)
+  );
+  return new Response(response.body, { status: response.status, headers });
+}
+
+/** Rolling renewal: re-signs the cookie at most once a day, never past the absolute limit. */
+function withRefreshedCookie(
+  response: Response,
+  session: Session,
+  secret: string,
+  now: number
+): Promise<Response> | Response {
+  return needsRefresh(session, now)
+    ? withCookie(response, { ...session, refreshedAt: now }, secret, now)
+    : response;
+}

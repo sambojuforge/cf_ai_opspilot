@@ -2,7 +2,7 @@ import { Suspense, useCallback, useState, useEffect, useRef } from "react";
 import { useAgent } from "agents/react";
 import { useAgentChat } from "@cloudflare/ai-chat/react";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
-import type { ChatAgent } from "./server";
+import type { IncidentAgent } from "./server";
 import { agentName } from "./guard";
 import {
   Badge,
@@ -222,15 +222,41 @@ function ToolPartView({
 
 // ── Main chat ─────────────────────────────────────────────────────────
 
-function Chat({ sessionId }: { sessionId: string }) {
+/**
+ * Sending a message is meaningful activity, so it may renew the session.
+ * The server re-signs the cookie at most once a day; WebSocket traffic,
+ * heartbeats and reconnects never renew it.
+ */
+function renewSession() {
+  fetch("/api/session", { credentials: "same-origin" }).catch(() => undefined);
+}
+
+interface ChatProps {
+  sessionId: string;
+  incidentId: string;
+  incidentTitle: string;
+  onDeleteIncident: () => void;
+  onDeleteAll: () => void;
+}
+
+function Chat({
+  sessionId,
+  incidentId,
+  incidentTitle,
+  onDeleteIncident,
+  onDeleteAll
+}: ChatProps) {
   const [connected, setConnected] = useState(false);
   const [input, setInput] = useState("");
   const [showDebug, setShowDebug] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const agent = useAgent<ChatAgent>({
-    agent: "ChatAgent",
-    name: agentName(sessionId, "default"),
+  const [pendingResolution, setPendingResolution] = useState<string | null>(
+    null
+  );
+  const agent = useAgent<IncidentAgent>({
+    agent: "IncidentAgent",
+    name: agentName(sessionId, incidentId),
     onOpen: useCallback(() => setConnected(true), []),
     onClose: useCallback(() => setConnected(false), []),
     onError: useCallback(
@@ -253,6 +279,34 @@ function Chat({ sessionId }: { sessionId: string }) {
 
   const isStreaming = status === "streaming" || status === "submitted";
 
+  // After each turn, check whether the agent proposed resolving the incident.
+  // Only the user's click below can confirm it.
+  const refreshIncident = useCallback(() => {
+    agent
+      .call("getIncident")
+      .then((data) => {
+        const record = data as {
+          incident: { pendingResolution: string | null };
+        } | null;
+        setPendingResolution(record?.incident.pendingResolution ?? null);
+      })
+      .catch(() => setPendingResolution(null));
+  }, [agent]);
+
+  useEffect(() => {
+    if (connected && status === "ready") refreshIncident();
+  }, [connected, status, refreshIncident]);
+
+  const decideResolution = useCallback(
+    (method: "confirmResolution" | "rejectResolution") => {
+      agent
+        .call(method)
+        .catch(() => undefined)
+        .finally(refreshIncident);
+    },
+    [agent, refreshIncident]
+  );
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
@@ -269,6 +323,7 @@ function Chat({ sessionId }: { sessionId: string }) {
     if (!text || isStreaming) return;
     setInput("");
     sendMessage({ role: "user", parts: [{ type: "text", text }] });
+    renewSession();
     if (textareaRef.current) textareaRef.current.style.height = "auto";
   }, [input, isStreaming, sendMessage]);
 
@@ -283,7 +338,7 @@ function Chat({ sessionId }: { sessionId: string }) {
             </h1>
             <Badge variant="secondary">
               <ChatCircleDotsIcon size={12} weight="bold" className="mr-1" />
-              Incident assistant
+              {incidentTitle}
             </Badge>
           </div>
           <div className="flex items-center gap-3">
@@ -312,11 +367,62 @@ function Chat({ sessionId }: { sessionId: string }) {
               icon={<TrashIcon size={16} />}
               onClick={clearHistory}
             >
-              Clear
+              Clear chat
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Delete this incident, its conversation and findings? This cannot be undone."
+                  )
+                )
+                  onDeleteIncident();
+              }}
+            >
+              Delete incident
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Delete all of your incidents and conversations? This cannot be undone."
+                  )
+                )
+                  onDeleteAll();
+              }}
+            >
+              Delete all my incidents
             </Button>
           </div>
         </div>
       </header>
+
+      {pendingResolution !== null && (
+        <div className="px-5 py-3 bg-kumo-base border-b border-kumo-line">
+          <div className="max-w-3xl mx-auto flex flex-wrap items-center gap-3">
+            <Text size="sm">
+              The assistant proposes resolving this incident:{" "}
+              {pendingResolution}
+            </Text>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => decideResolution("confirmResolution")}
+            >
+              Confirm resolved
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => decideResolution("rejectResolution")}
+            >
+              Keep open
+            </Button>
+          </div>
+        </div>
+      )}
 
       {/* Messages */}
       <div className="flex-1 overflow-y-auto">
@@ -342,6 +448,7 @@ function Chat({ sessionId }: { sessionId: string }) {
                           role: "user",
                           parts: [{ type: "text", text: prompt }]
                         });
+                        renewSession();
                       }}
                     >
                       {prompt}
@@ -505,7 +612,12 @@ function Chat({ sessionId }: { sessionId: string }) {
             )}
           </div>
         </form>
-        <div className="flex justify-center pb-3">
+        <div className="flex flex-col items-center gap-2 pb-3">
+          <Text size="xs" variant="secondary">
+            Anonymous session. Incidents and conversations are deleted
+            automatically after 7 days without activity, or whenever you delete
+            them. Use synthetic data only.
+          </Text>
           <PoweredByCloudflare href="https://developers.cloudflare.com/agents/" />
         </div>
       </div>
@@ -537,21 +649,106 @@ function useSession(): { sessionId: string | null; failed: boolean } {
   return { sessionId, failed };
 }
 
+interface IncidentSummary {
+  id: string;
+  title: string;
+}
+
+const JSON_POST = {
+  method: "POST",
+  credentials: "same-origin" as const,
+  headers: { "Content-Type": "application/json" }
+};
+
+/**
+ * Loads the session's incidents. Until the incident UI lands (commit 4), a
+ * starter incident is created when the session has none.
+ */
+function useIncidents(sessionId: string | null) {
+  const [incident, setIncident] = useState<IncidentSummary | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let cancelled = false;
+    (async () => {
+      const list = await fetch("/api/incidents", {
+        credentials: "same-origin"
+      });
+      if (!list.ok) throw new Error("list");
+      const { incidents } = (await list.json()) as {
+        incidents: IncidentSummary[];
+      };
+      if (incidents[0]) return incidents[0];
+      const created = await fetch("/api/incidents", {
+        ...JSON_POST,
+        body: JSON.stringify({
+          title: "New incident",
+          severity: "SEV3",
+          target: "Not specified",
+          description: "Describe the incident in the chat."
+        })
+      });
+      if (!created.ok) throw new Error("create");
+      return (await created.json()) as IncidentSummary;
+    })()
+      .then((value) => {
+        if (!cancelled) setIncident(value);
+      })
+      .catch(() => {
+        if (!cancelled) setFailed(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId, version]);
+
+  const remove = useCallback(async (path: string) => {
+    const response = await fetch(path, {
+      method: "DELETE",
+      credentials: "same-origin"
+    });
+    if (!response.ok) {
+      window.alert("Deletion did not finish. Please try again.");
+    }
+    setIncident(null);
+    setVersion((v) => v + 1);
+  }, []);
+
+  return {
+    incident,
+    failed,
+    deleteIncident: (id: string) => remove(`/api/incidents/${id}`),
+    deleteAll: () => remove("/api/incidents")
+  };
+}
+
 const centered = "flex items-center justify-center h-screen text-kumo-inactive";
 
 export default function App() {
   const { sessionId, failed } = useSession();
-  if (failed) {
+  const incidents = useIncidents(sessionId);
+  if (failed || incidents.failed) {
     return (
       <div className={centered}>
         OpsPilot AI is unavailable right now. Please try again later.
       </div>
     );
   }
-  if (!sessionId) return <div className={centered}>Loading...</div>;
+  if (!sessionId || !incidents.incident)
+    return <div className={centered}>Loading...</div>;
+  const { incident } = incidents;
   return (
     <Suspense fallback={<div className={centered}>Loading...</div>}>
-      <Chat sessionId={sessionId} />
+      <Chat
+        key={incident.id}
+        sessionId={sessionId}
+        incidentId={incident.id}
+        incidentTitle={incident.title}
+        onDeleteIncident={() => incidents.deleteIncident(incident.id)}
+        onDeleteAll={incidents.deleteAll}
+      />
     </Suspense>
   );
 }

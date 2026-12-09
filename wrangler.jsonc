@@ -20,8 +20,12 @@
   "durable_objects": {
     "bindings": [
       {
-        "class_name": "ChatAgent",
-        "name": "ChatAgent"
+        "class_name": "IncidentAgent",
+        "name": "IncidentAgent"
+      },
+      {
+        "class_name": "SessionDirectory",
+        "name": "SessionDirectory"
       }
     ]
   },
@@ -29,6 +33,13 @@
     {
       "new_sqlite_classes": ["ChatAgent"],
       "tag": "v1"
+    },
+    {
+      // Phase 2: replace the starter's ChatAgent (approved; only local test
+      // conversations existed, nothing was deployed).
+      "deleted_classes": ["ChatAgent"],
+      "new_sqlite_classes": ["IncidentAgent", "SessionDirectory"],
+      "tag": "v2"
     }
   ],
   "observability": {

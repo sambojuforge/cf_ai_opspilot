@@ -7,7 +7,7 @@
 | AI tool | Claude (Claude Code in a Claude project) |
 | Redactions | One message replaced by a marker; two screenshots omitted (see notes) |
 
-This log records the owner's shorter conversational prompts from the day: questions, confirmations and choices. The longer prompts have their own entries (01 to 10). Each prompt below is copied verbatim, including typos.
+This log records the owner's shorter conversational prompts from the day: questions, confirmations and choices. The longer prompts have their own entries (01 to 12). Each prompt below is copied verbatim, including typos.
 
 **Not included:** pasted terminal output (command results, logs, CI output), screenshots, and a first partial send of the security policy that was immediately re-sent in full (entry 02).
 
@@ -21,6 +21,8 @@ Claude asked some questions as multiple-choice cards. The owner's selections:
 | Which email address to use as the Git commit author | "GitHub noreply address" |
 | How local development should reach Workers AI | "Remote binding (register subdomain)" (followed by entry 04) |
 | How to handle the Secure session cookie in local Safari | Answered in words (entry 10): "Chrome only for local dev" |
+| How long to keep incident data before automatic deletion | Answered in words (entry 11): "7 days after last activity" |
+| Which session lifetime to use | Answered in words (entry 12): "Rolling 7 days, 30-day maximum" |
 
 Claude also asked when to go live at the custom domain. The owner answered with the revised development and release strategy (entry 03) instead of choosing a card option.
 

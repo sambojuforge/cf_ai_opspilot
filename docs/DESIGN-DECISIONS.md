@@ -77,7 +77,7 @@ Each record states context, options, decision and consequences. Dates are when t
   - The app runs only locally, on 127.0.0.1.
   - The remote binding is used only for Workers AI inference.
   - There is no public deployment and no application preview URL.
-  - samboju.com, [REDACTED — PERSONAL DOMAIN] and their DNS are not touched.
+  - samboju.com, the owner's other domains and their DNS are not touched.
   - Durable Objects, SQLite and incident state stay local.
   - No REST integration code or manual tokens unless technically necessary.
   - Development and production data stay isolated.
@@ -108,3 +108,18 @@ Each record states context, options, decision and consequences. Dates are when t
   - Tests use a mocked model.
   - When limits are reached, the app degrades gracefully instead of failing silently.
 - **Trade-off:** With Llama 3.3, the free allowance supports roughly 19 chat turns a day. Model choice (ADR-003) now weighs cost, so a cheaper model may be proposed with evidence. Public demo capacity is limited by design. See `docs/COSTS.md`.
+
+## ADR-012: Incident data retention and deletion (2026-12-09)
+
+- **Context:** Anonymous sessions hold synthetic incident data. Data nobody can reach should not be kept. The owner chose deletion after 7 days of inactivity (prompt entry 11), also applied at the session's 30-day end (entry 12).
+- **Decision:**
+  - Each IncidentAgent and SessionDirectory schedules its own Durable Object alarm for 7 days after its last activity. No cron jobs, no polling, no AI calls during cleanup.
+  - Users can delete one incident or all of their incidents, after a confirmation prompt.
+  - Deletion removes the conversation, incident record, timeline, findings, agent state and SQLite storage (`destroy()`), and the directory entry. It is idempotent, and a tombstone plus refused connections stop deleted data being recreated.
+- **Consequences:** Details and platform limitations (logs, point-in-time recovery) are in `docs/DATA-RETENTION.md`. Durable Object behaviour is unit-tested in Node with SQLite; `@cloudflare/vitest-pool-workers` 0.23.0 does not yet support Vitest 5, so `workerd` integration tests are deferred.
+
+## ADR-013: Rolling session lifetime (2026-12-09)
+
+- **Context:** A fixed 7-day session leaves data unreachable before retention deletes it.
+- **Decision (approved, prompt entry 12):** The session ends after 7 days without use, matching retention, and never later than 30 days after creation. The creation time is signed into the cookie and kept on renewal. The Worker re-signs at most once a day, only on user-driven HTTP requests; WebSocket traffic, heartbeats and reconnects never renew. Open WebSockets are closed by the agent when the session expires. Incident cleanup also runs at the 30-day end. Cookie format `v2` (existing `v1` cookies are rejected and replaced with a new session).
+- **Consequences:** A stolen cookie stays usable for at most 30 days. Usage budgets are keyed by the session ID, so renewal does not reset them. Supersedes the fixed 7-day expiry in ADR-006. Details in `docs/DATA-RETENTION.md`.

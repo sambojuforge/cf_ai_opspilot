@@ -2,7 +2,8 @@
  * Usage limits for every model call (see docs/COSTS.md and ADR-011).
  *
  * These caps keep each chat turn small and predictable on the Workers AI
- * free allowance. Budgets per session and per day are added in Phase 2.
+ * free allowance. Daily Neuron budgets and rate limits follow in Phase 2,
+ * commit 3.
  */
 
 /** Workers AI model. Llama 3.3 70B supports function calling (beta). */
@@ -22,3 +23,29 @@ export const MAX_STEPS = 4;
 
 /** Messages kept in Durable Object storage per conversation. */
 export const MAX_PERSISTED_MESSAGES = 50;
+
+/** Most tool calls the agent may make over an incident's lifetime. */
+export const MAX_TOOL_CALLS_PER_INCIDENT = 30;
+
+/** Most incidents one anonymous session may hold at a time. */
+export const MAX_INCIDENTS_PER_SESSION = 20;
+
+/**
+ * Retention: incident data is deleted automatically after this long without
+ * activity (see docs/DATA-RETENTION.md). Matches the session cookie lifetime,
+ * after which no one can reach the data anyway.
+ */
+export const RETENTION_SECONDS = 7 * 24 * 60 * 60;
+
+/** Field length limits for incident records (characters). */
+export const FIELD_LIMITS = {
+  title: 120,
+  target: 200,
+  description: 2_000,
+  reason: 500,
+  findingSummary: 300,
+  findingEvidence: 1_000
+} as const;
+
+/** Most timeline entries and findings returned to the model at once. */
+export const MAX_CONTEXT_ENTRIES = 20;
