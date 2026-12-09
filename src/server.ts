@@ -25,6 +25,13 @@ import {
   signSession,
   verifySession
 } from "./session";
+import { GLOBAL_LEDGER_NAME } from "./usage-ledger";
+import { nextUtcMidnight, type UsageSummary } from "./usage";
+import {
+  GLOBAL_DAILY_NEURONS,
+  SESSION_DAILY_MESSAGES,
+  SESSION_DAILY_NEURONS
+} from "./limits";
 
 export { IncidentAgent } from "./incident-agent";
 export { SessionDirectory } from "./session-directory";
@@ -110,6 +117,15 @@ export default {
       return session
         ? withRefreshedCookie(response, session, secret, now)
         : withCookie(response, current, secret, now);
+    }
+
+    if (url.pathname === "/api/usage") {
+      if (request.method !== "GET") return deny(405, "method_not_allowed");
+      if (!session) return deny(401, "no_session");
+      // Read-only, and not a renewal: the UI polls it after each reply.
+      return Response.json(await usageSummary(env, session.id, now), {
+        headers: JSON_HEADERS
+      });
     }
 
     if (
@@ -208,6 +224,27 @@ async function handleIncidents(
   // Idempotent: deleting an incident that is already gone also returns 204.
   await deleteIncident(ports, id);
   return new Response(null, { status: 204, headers: JSON_HEADERS });
+}
+
+/** Today's remaining budgets for the caller's session and the whole demo. */
+async function usageSummary(
+  env: Env,
+  sessionId: string,
+  now: number
+): Promise<UsageSummary> {
+  const [session, demoNeuronsLeft] = await Promise.all([
+    (await getAgentByName(env.SessionDirectory, sessionId)).usageLeft(),
+    (await getAgentByName(env.UsageLedger, GLOBAL_LEDGER_NAME)).remaining()
+  ]);
+  return {
+    messagesLeft: session.messagesLeft,
+    messagesPerDay: SESSION_DAILY_MESSAGES,
+    sessionNeuronsLeft: session.neuronsLeft,
+    sessionNeuronsPerDay: SESSION_DAILY_NEURONS,
+    demoNeuronsLeft,
+    demoNeuronsPerDay: GLOBAL_DAILY_NEURONS,
+    resetsAt: nextUtcMidnight(now)
+  };
 }
 
 /** Reads a small JSON body; anything too large or malformed becomes null. */

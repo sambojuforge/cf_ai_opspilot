@@ -93,4 +93,4 @@ Implemented 2026-12-09 (ADR-014). Every model call, including each tool-call ste
 
 - **Workers AI Neurons:** Cloudflare dashboard → AI → Workers AI, usage view. Check after each development session and daily during demos. Local development counts against the same allowance.
 - **Workers and Durable Objects:** Workers & Pages → the Worker → Metrics; Durable Objects usage under the same Worker.
-- **Application view (implemented 2026-12-09):** the agent logs one structured `model_call` event per model call with the model, estimated and reported tokens, and reserved and measured Neurons. It never logs prompt or reply text. A remaining-budget indicator in the UI follows in Phase 2, commit 4.
+- **Application view (implemented 2026-12-09):** the agent logs one structured `model_call` event per model call with the model, estimated and reported tokens, and reserved and measured Neurons. It never logs prompt or reply text. The sidebar shows the session's remaining messages and AI budget and the demo's remaining AI budget, read from `GET /api/usage` (counts only, the caller's own session).

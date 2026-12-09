@@ -63,8 +63,13 @@ export class SessionDirectory extends Agent<Env> {
     this.usage.settle(id, neurons);
   }
 
-  remainingNeurons(): number {
-    return this.usage.remaining(nowSeconds());
+  /** Today's remaining messages and Neurons for this session. Read-only. */
+  usageLeft(): { messagesLeft: number; neuronsLeft: number } {
+    const now = nowSeconds();
+    return {
+      messagesLeft: this.limiter.remaining(now),
+      neuronsLeft: this.usage.remaining(now)
+    };
   }
 
   list(): IncidentSummary[] {

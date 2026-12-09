@@ -149,6 +149,16 @@ export class SqlMessageLimiter {
     )`);
   }
 
+  /** Messages still allowed today. Read-only. */
+  remaining(now: number): number {
+    const row = this.sql
+      .exec<Row>("SELECT day, count FROM message_limit WHERE id = 1")
+      .toArray()[0];
+    const count =
+      row && String(row.day) === utcDay(now) ? Number(row.count) : 0;
+    return Math.max(0, this.dailyLimit - count);
+  }
+
   admit(now: number): Admission {
     const day = utcDay(now);
     const row = this.sql
@@ -181,4 +191,20 @@ export class SqlMessageLimiter {
     );
     return { ok: true };
   }
+}
+
+/** What the UI shows about today's usage. Counts only, no content. */
+export interface UsageSummary {
+  messagesLeft: number;
+  messagesPerDay: number;
+  sessionNeuronsLeft: number;
+  sessionNeuronsPerDay: number;
+  demoNeuronsLeft: number;
+  demoNeuronsPerDay: number;
+  /** ISO time of the next 00:00 UTC, when every budget resets. */
+  resetsAt: string;
+}
+
+export function nextUtcMidnight(now: number): string {
+  return new Date((now + secondsUntilUtcMidnight(now)) * 1000).toISOString();
 }

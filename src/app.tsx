@@ -4,6 +4,14 @@ import { useAgentChat } from "@cloudflare/ai-chat/react";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import type { IncidentAgent } from "./server";
 import { agentName } from "./guard";
+import type { IncidentSummary } from "./incidents";
+import {
+  CreateIncidentForm,
+  IncidentSidebar,
+  useIncidents,
+  useUsage
+} from "./incident-ui";
+import { STATUS_LABELS } from "./incident-view";
 import {
   Badge,
   Button,
@@ -233,19 +241,13 @@ function renewSession() {
 
 interface ChatProps {
   sessionId: string;
-  incidentId: string;
-  incidentTitle: string;
+  incident: IncidentSummary;
   onDeleteIncident: () => void;
-  onDeleteAll: () => void;
+  /** Called after each reply and resolution decision, to refresh the sidebar and budgets. */
+  onChanged: () => void;
 }
 
-function Chat({
-  sessionId,
-  incidentId,
-  incidentTitle,
-  onDeleteIncident,
-  onDeleteAll
-}: ChatProps) {
+function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
   const [connected, setConnected] = useState(false);
   const [input, setInput] = useState("");
   const [showDebug, setShowDebug] = useState(false);
@@ -256,7 +258,7 @@ function Chat({
   );
   const agent = useAgent<IncidentAgent>({
     agent: "IncidentAgent",
-    name: agentName(sessionId, incidentId),
+    name: agentName(sessionId, incident.id),
     onOpen: useCallback(() => setConnected(true), []),
     onClose: useCallback(() => setConnected(false), []),
     onError: useCallback(
@@ -294,17 +296,23 @@ function Chat({
   }, [agent]);
 
   useEffect(() => {
-    if (connected && status === "ready") refreshIncident();
-  }, [connected, status, refreshIncident]);
+    if (connected && status === "ready") {
+      refreshIncident();
+      onChanged();
+    }
+  }, [connected, status, refreshIncident, onChanged]);
 
   const decideResolution = useCallback(
     (method: "confirmResolution" | "rejectResolution") => {
       agent
         .call(method)
         .catch(() => undefined)
-        .finally(refreshIncident);
+        .finally(() => {
+          refreshIncident();
+          onChanged();
+        });
     },
-    [agent, refreshIncident]
+    [agent, refreshIncident, onChanged]
   );
 
   useEffect(() => {
@@ -328,49 +336,36 @@ function Chat({
   }, [input, isStreaming, sendMessage]);
 
   return (
-    <div className="flex flex-col h-screen bg-kumo-elevated relative">
-      {/* Header */}
-      <header className="px-5 py-4 bg-kumo-base border-b border-kumo-line">
-        <div className="max-w-3xl mx-auto flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <h1 className="text-lg font-semibold text-kumo-default">
-              OpsPilot AI
-            </h1>
-            <Badge variant="secondary">
-              <ChatCircleDotsIcon size={12} weight="bold" className="mr-1" />
-              {incidentTitle}
-            </Badge>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-1.5">
-              <CircleIcon
-                size={8}
-                weight="fill"
-                className={connected ? "text-kumo-success" : "text-kumo-danger"}
-              />
-              <Text size="xs" variant="secondary">
-                {connected ? "Connected" : "Disconnected"}
-              </Text>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <BugIcon size={14} className="text-kumo-inactive" />
-              <Switch
-                checked={showDebug}
-                onCheckedChange={setShowDebug}
-                size="sm"
-                aria-label="Toggle debug mode"
-              />
-            </div>
+    <div className="flex-1 min-w-0 flex flex-col h-screen bg-kumo-elevated relative">
+      {/* Header: title and actions on the first line, details on the second */}
+      <header className="px-5 py-3 bg-kumo-base border-b border-kumo-line space-y-1.5">
+        <div className="flex items-center gap-3">
+          <h2
+            className="flex-1 min-w-0 truncate text-base font-semibold text-kumo-default"
+            title={incident.title}
+          >
+            {incident.title}
+          </h2>
+          <div className="flex items-center gap-2 shrink-0">
             <ThemeToggle />
             <Button
               variant="secondary"
-              icon={<TrashIcon size={16} />}
-              onClick={clearHistory}
+              size="sm"
+              icon={<TrashIcon size={14} />}
+              onClick={() => {
+                if (
+                  window.confirm(
+                    "Clear this conversation? The incident record, timeline and findings are kept."
+                  )
+                )
+                  clearHistory();
+              }}
             >
               Clear chat
             </Button>
             <Button
               variant="secondary"
+              size="sm"
               onClick={() => {
                 if (
                   window.confirm(
@@ -382,19 +377,37 @@ function Chat({
             >
               Delete incident
             </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Delete all of your incidents and conversations? This cannot be undone."
-                  )
-                )
-                  onDeleteAll();
-              }}
-            >
-              Delete all my incidents
-            </Button>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge
+            variant={
+              incident.severity === "SEV1" || incident.severity === "SEV2"
+                ? "destructive"
+                : "secondary"
+            }
+          >
+            {incident.severity}
+          </Badge>
+          <Badge variant="secondary">{STATUS_LABELS[incident.status]}</Badge>
+          <div className="flex items-center gap-1.5 ml-2">
+            <CircleIcon
+              size={8}
+              weight="fill"
+              className={connected ? "text-kumo-success" : "text-kumo-danger"}
+            />
+            <Text size="xs" variant="secondary">
+              {connected ? "Connected" : "Disconnected"}
+            </Text>
+          </div>
+          <div className="flex items-center gap-1.5 ml-2">
+            <BugIcon size={14} className="text-kumo-inactive" />
+            <Switch
+              checked={showDebug}
+              onCheckedChange={setShowDebug}
+              size="sm"
+              aria-label="Toggle debug mode"
+            />
           </div>
         </div>
       </header>
@@ -430,13 +443,13 @@ function Chat({
           {messages.length === 0 && (
             <Empty
               icon={<ChatCircleDotsIcon size={32} />}
-              title="Start a conversation"
+              title="Start the investigation"
               contents={
                 <div className="flex flex-wrap justify-center gap-2">
                   {[
-                    "My site returns 502 errors. Where should I start?",
+                    "Summarize this incident and suggest the first checks.",
                     "How do I tell a DNS problem from an origin outage?",
-                    "What does a TLS handshake failure usually mean?"
+                    "What should I check first for intermittent 5xx errors?"
                   ].map((prompt) => (
                     <Button
                       key={prompt}
@@ -649,86 +662,20 @@ function useSession(): { sessionId: string | null; failed: boolean } {
   return { sessionId, failed };
 }
 
-interface IncidentSummary {
-  id: string;
-  title: string;
-}
-
-const JSON_POST = {
-  method: "POST",
-  credentials: "same-origin" as const,
-  headers: { "Content-Type": "application/json" }
-};
-
-/**
- * Loads the session's incidents. Until the incident UI lands (commit 4), a
- * starter incident is created when the session has none.
- */
-function useIncidents(sessionId: string | null) {
-  const [incident, setIncident] = useState<IncidentSummary | null>(null);
-  const [failed, setFailed] = useState(false);
-  const [version, setVersion] = useState(0);
-
-  useEffect(() => {
-    if (!sessionId) return;
-    let cancelled = false;
-    (async () => {
-      const list = await fetch("/api/incidents", {
-        credentials: "same-origin"
-      });
-      if (!list.ok) throw new Error("list");
-      const { incidents } = (await list.json()) as {
-        incidents: IncidentSummary[];
-      };
-      if (incidents[0]) return incidents[0];
-      const created = await fetch("/api/incidents", {
-        ...JSON_POST,
-        body: JSON.stringify({
-          title: "New incident",
-          severity: "SEV3",
-          target: "Not specified",
-          description: "Describe the incident in the chat."
-        })
-      });
-      if (!created.ok) throw new Error("create");
-      return (await created.json()) as IncidentSummary;
-    })()
-      .then((value) => {
-        if (!cancelled) setIncident(value);
-      })
-      .catch(() => {
-        if (!cancelled) setFailed(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [sessionId, version]);
-
-  const remove = useCallback(async (path: string) => {
-    const response = await fetch(path, {
-      method: "DELETE",
-      credentials: "same-origin"
-    });
-    if (!response.ok) {
-      window.alert("Deletion did not finish. Please try again.");
-    }
-    setIncident(null);
-    setVersion((v) => v + 1);
-  }, []);
-
-  return {
-    incident,
-    failed,
-    deleteIncident: (id: string) => remove(`/api/incidents/${id}`),
-    deleteAll: () => remove("/api/incidents")
-  };
-}
-
 const centered = "flex items-center justify-center h-screen text-kumo-inactive";
 
 export default function App() {
   const { sessionId, failed } = useSession();
   const incidents = useIncidents(sessionId);
+  const usage = useUsage(sessionId);
+  const [creating, setCreating] = useState(false);
+  const { refresh: refreshIncidents } = incidents;
+  const { refresh: refreshUsage } = usage;
+  const onChanged = useCallback(() => {
+    refreshIncidents().catch(() => undefined);
+    refreshUsage();
+  }, [refreshIncidents, refreshUsage]);
+
   if (failed || incidents.failed) {
     return (
       <div className={centered}>
@@ -736,19 +683,48 @@ export default function App() {
       </div>
     );
   }
-  if (!sessionId || !incidents.incident)
+  if (!sessionId || !incidents.incidents)
     return <div className={centered}>Loading...</div>;
-  const { incident } = incidents;
+
+  const { selected } = incidents;
+  const showForm = creating || !selected;
   return (
-    <Suspense fallback={<div className={centered}>Loading...</div>}>
-      <Chat
-        key={incident.id}
-        sessionId={sessionId}
-        incidentId={incident.id}
-        incidentTitle={incident.title}
-        onDeleteIncident={() => incidents.deleteIncident(incident.id)}
-        onDeleteAll={incidents.deleteAll}
+    <div className="flex h-screen">
+      <IncidentSidebar
+        incidents={incidents.incidents}
+        selectedId={selected?.id ?? null}
+        usage={usage.usage}
+        creating={showForm}
+        onSelect={(id) => {
+          setCreating(false);
+          incidents.select(id);
+        }}
+        onNew={() => setCreating(true)}
+        onDeleteAll={() => {
+          setCreating(false);
+          void incidents.deleteAll();
+        }}
       />
-    </Suspense>
+      {showForm ? (
+        <CreateIncidentForm
+          onCreate={async (draft) => {
+            const error = await incidents.create(draft);
+            if (!error) setCreating(false);
+            return error;
+          }}
+          onCancel={selected ? () => setCreating(false) : undefined}
+        />
+      ) : (
+        <Suspense fallback={<div className={centered}>Loading...</div>}>
+          <Chat
+            key={selected.id}
+            sessionId={sessionId}
+            incident={selected}
+            onDeleteIncident={() => void incidents.deleteIncident(selected.id)}
+            onChanged={onChanged}
+          />
+        </Suspense>
+      )}
+    </div>
   );
 }

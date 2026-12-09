@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   estimateTokens,
   neuronsFor,
+  nextUtcMidnight,
   secondsUntilUtcMidnight,
   SqlMessageLimiter,
   SqlUsageStore,
@@ -23,6 +24,7 @@ describe("estimates", () => {
 
   it("uses UTC days", () => {
     expect(utcDay(NOON)).toBe("2026-12-09");
+    expect(nextUtcMidnight(NOON)).toBe("2026-12-10T00:00:00.000Z");
     expect(secondsUntilUtcMidnight(NOON)).toBe(12 * 3600);
   });
 });
@@ -108,6 +110,15 @@ describe("SqlMessageLimiter", () => {
       retryAfterSeconds: 12 * 3600 - 20
     });
     expect(limiter.admit(NEXT_DAY).ok).toBe(true);
+  });
+
+  it("reports remaining messages without counting a message", () => {
+    const limiter = new SqlMessageLimiter(memorySql(), 20, 3);
+    expect(limiter.remaining(NOON)).toBe(20);
+    limiter.admit(NOON);
+    expect(limiter.remaining(NOON + 1)).toBe(19);
+    expect(limiter.remaining(NOON + 1)).toBe(19);
+    expect(limiter.remaining(NEXT_DAY)).toBe(20);
   });
 
   it("refused messages do not count", () => {
