@@ -180,7 +180,8 @@ const RULE_REASONS = new Set([
   "unknown_evidence",
   "unconfirmed_cause",
   "unsafe_command",
-  "network_text"
+  "network_text",
+  "unknown_host"
 ]);
 
 /** Generates one case's document with the drafter and scores it. */

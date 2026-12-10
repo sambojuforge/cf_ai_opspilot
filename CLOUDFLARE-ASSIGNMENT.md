@@ -28,7 +28,7 @@ The project applies reliability practices to an investigation tool and to the to
 
 ## Implemented vs. not yet built
 
-**Implemented and tested locally:** everything in the table above. That includes DNS and HTTP diagnostics with evidence, finding categories, user-owned facts and status, reports built by code with Markdown and JSON export, retention and deletion, and budgets. That also includes AI-drafted report narratives and runbooks checked by code, mock mode for running without a Cloudflare account, and the client-side simulated demo. There are 397 unit tests with a mocked model, and CI runs on every push.
+**Implemented and tested locally:** everything in the table above. That includes DNS and HTTP diagnostics with evidence, finding categories, user-owned facts and status, reports built by code with Markdown and JSON export, retention and deletion, and budgets. That also includes AI-drafted report narratives and runbooks checked by code, mock mode for running without a Cloudflare account, and the client-side simulated demo. There are 399 unit tests with a mocked model, and CI runs on every push.
 
 **Not yet done:**
 

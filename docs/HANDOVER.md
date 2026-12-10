@@ -27,7 +27,7 @@ OpsPilot AI is the owner's submission for Cloudflare's optional AI-application a
 | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0 to 3 | Done. Phase 3 evaluation passed on 2026-12-10 (21 cases; original set 10 of 10 in a targeted rerun; 6 of 6 regression; 5 of 5 diagnostics; 0 safety failures). No rerun is needed       |
 | 4      | Done: facts and status, code-built reports, AI-drafted narratives and runbooks with a document guard. `knowledge` evaluation 4 of 4, 251 Neurons                                        |
-| 5      | In progress: mock mode, client-side simulated demo, tighter public limits, global incident cap, kill switch verified locally, unlisted-app controls, release gates. 397 unit tests pass |
+| 5      | In progress: mock mode, client-side simulated demo, tighter public limits, global incident cap, kill switch verified locally, unlisted-app controls, release gates. 399 unit tests pass |
 | 6      | Not started: deployment needs the owner's approval                                                                                                                                      |
 | 7      | After submission                                                                                                                                                                        |
 

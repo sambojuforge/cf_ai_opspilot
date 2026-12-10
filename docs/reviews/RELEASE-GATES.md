@@ -71,3 +71,6 @@ Filled in with each release candidate.
 | `detect-secrets scan`                                          |                                       |
 | Grep for unpublished domains and local paths                   |                                       |
 | Gitleaks (pre-commit hook and CI)                              | Runs on the owner's machine at commit |
+| Live local check, Scenario G (owner's machine, 2026-12-10)     | See below                             |
+
+**Live local check, 2026-12-10 18:15 UTC (owner's machine, `npm run dev`, Llama 3.3).** In a session that had used its 1,000 daily Neurons, the turn was refused with the reset time and a link to the simulated demo (per-session limit and degradation work live). In a new session: `lookupDns` (EV-1) and `checkHttpEndpoint` (EV-2, HTTP 502) ran, evidence was listed, no mock label; the report's AI narrative stated the 502 without a cause; the runbook was generated. One chat turn plus the report used about 28% of the session's 1,000 Neurons, the runbook about 8% more. Defects found: the chat reply restated the problem without citing EV-1 or EV-2 (model quality, reply not wrong); the runbook draft used `example.com` throughout (fixed: hostname check in the document guard, ADR-022 update).

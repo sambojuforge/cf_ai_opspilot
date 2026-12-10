@@ -9,7 +9,7 @@
  * returns nothing usable, the document is still stored, built by code only,
  * with a note saying why.
  */
-import { documentGuard, type Removal } from "./document-guard";
+import { documentGuard, hostnamesIn, type Removal } from "./document-guard";
 import { evidenceSummary } from "./incident-view";
 import type { DocumentKind, IncidentStore } from "./incidents";
 import { DOCUMENT_LIMITS } from "./limits";
@@ -62,6 +62,11 @@ export function guardContext(input: DraftInput) {
     confirmedRootCause: Boolean(input.facts.confirmedRootCause),
     networkText: input.evidence.flatMap((e) =>
       e.result ? [evidenceSummary(e), e.result] : []
+    ),
+    hosts: new Set(
+      [input.incident.target, ...input.evidence.map((e) => e.target)].flatMap(
+        hostnamesIn
+      )
     )
   };
 }

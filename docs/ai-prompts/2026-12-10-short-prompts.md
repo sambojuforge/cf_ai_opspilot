@@ -90,6 +90,22 @@ Claude listed the owner's steps: commit the release-prep files, run the single e
 
 **11:50 AM.** The master project plan is prompt entry 24 (its own file).
 
+**11:56 AM.** Context: Claude had prepared the release batch for the owner's machine.
+
+> Give me the commands I need to run
+
+**12:00 PM.** Terminal output only, omitted: commit `66eee10` and the push.
+
+**12:02 PM.**
+
+> Where is your download file for me to download?
+
+**12:03 PM.** Terminal output only, omitted: the release batch verified, checked, tested (397 tests) and committed as `d043f8d`, and the push.
+
+**12:13 PM.** Screenshot only, omitted: the live check refused by the session's daily AI limit, with the link to the simulated demo.
+
+**12:17 PM.** Screenshots only, omitted: the live check in a new session (DNS and HTTP checks, a report and a runbook). The runbook draft named `example.com`, which led to the hostname check in the document guard.
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

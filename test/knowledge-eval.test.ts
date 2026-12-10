@@ -24,12 +24,12 @@ const GOOD_RUNBOOK: RunbookDraft = {
   steps: [
     {
       action: "Look up the name.",
-      command: "dig example.com",
+      command: "dig opspilot-demo.test",
       expected: "An answer section with records."
     },
     {
       action: "Ask a public resolver.",
-      command: "dig @1.1.1.1 example.com",
+      command: "dig @1.1.1.1 opspilot-demo.test",
       expected: "The same answer as your resolver."
     }
   ],

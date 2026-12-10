@@ -129,9 +129,10 @@ describe("mock model", () => {
     expect(report.narrative?.removed).toEqual([]);
     const runbook = await generateDocument(store, "runbook", NOW, drafter);
     expect(runbook.purpose).toContain(MOCK_DRAFT_LABEL);
+    expect(runbook.narrative.removed).toEqual([]);
     expect(runbook.safeCommands).toEqual([
-      "dig example.com A",
-      "curl -sI https://example.com/"
+      "dig bad-gateway.opspilot-demo.test A",
+      "curl -sI https://bad-gateway.opspilot-demo.test/"
     ]);
   });
 });

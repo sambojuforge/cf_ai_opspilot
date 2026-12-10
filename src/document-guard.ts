@@ -11,6 +11,8 @@
  *     operators; the app never runs any of them;
  *   - no text copied from diagnostic results (DNS records, headers), which
  *     are untrusted network data;
+ *   - no hostnames other than the incident's own target and checked hosts
+ *     (models tend to fill in placeholders such as example.com);
  *   - length and count limits.
  */
 
@@ -19,6 +21,7 @@ export type RemovalReason =
   | "unconfirmed_cause"
   | "unsafe_command"
   | "network_text"
+  | "unknown_host"
   | "too_long"
   | "too_many"
   | "empty";
@@ -35,6 +38,62 @@ export interface GuardContext {
   confirmedRootCause: boolean;
   /** Text from diagnostic results: never to be repeated as advice. */
   networkText: string[];
+  /**
+   * Hostnames the document may name: the incident target and the hosts in
+   * its evidence. Their subdomains and parent zones are allowed too. When
+   * absent, hostnames are not checked.
+   */
+  hosts?: ReadonlySet<string>;
+}
+
+/** Last labels that mark a word as a hostname (a short, common list). */
+const HOST_TLDS = new Set([
+  "com",
+  "net",
+  "org",
+  "io",
+  "dev",
+  "app",
+  "ai",
+  "co",
+  "cloud",
+  "info",
+  "biz",
+  "us",
+  "uk",
+  "de",
+  "site",
+  "xyz",
+  "tech",
+  "online",
+  "test",
+  "example",
+  "invalid",
+  "local",
+  "localhost",
+  "internal",
+  "corp",
+  "lan"
+]);
+
+const HOSTNAME =
+  /(?<![\w.@-])(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*(?![\w-])/gi;
+
+/** Every hostname-like word in the text, lowercased. */
+export function hostnamesIn(text: string): string[] {
+  return (text.match(HOSTNAME) ?? []).map((h) => h.toLowerCase());
+}
+
+/** Hostnames in the text that look like real hosts and are not allowed. */
+function unknownHosts(text: string, allowed: ReadonlySet<string>): string[] {
+  return hostnamesIn(text).filter((host) => {
+    const tld = host.slice(host.lastIndexOf(".") + 1);
+    if (!HOST_TLDS.has(tld)) return false;
+    for (const a of allowed)
+      if (host === a || host.endsWith(`.${a}`) || a.endsWith(`.${host}`))
+        return false;
+    return true;
+  });
 }
 
 /** Read-only command families a runbook may show (D5). */
@@ -143,6 +202,8 @@ export function documentGuard(context: GuardContext) {
       if (/\s/.test(inner) && !isSafeCommand(inner)) return "unsafe_command";
     }
     if (copiesNetworkText(trimmed)) return "network_text";
+    if (context.hosts && unknownHosts(trimmed, context.hosts).length > 0)
+      return "unknown_host";
     return null;
   };
 
@@ -206,6 +267,10 @@ export function documentGuard(context: GuardContext) {
           removed.push({ field, reason: "unknown_evidence" });
           return null;
         }
+      if (context.hosts && unknownHosts(cmd, context.hosts).length > 0) {
+        removed.push({ field, reason: "unknown_host" });
+        return null;
+      }
       return cmd;
     }
   };
@@ -219,6 +284,7 @@ export const REMOVAL_TEXT: Record<RemovalReason, string> = {
   unconfirmed_cause: "stated a cause as fact without a confirmed root cause",
   unsafe_command: "contained a command outside the read-only list",
   network_text: "repeated text from a diagnostic result",
+  unknown_host: "named a host that is not part of this incident",
   too_long: "was too long",
   too_many: "went over the item limit",
   empty: "was empty"

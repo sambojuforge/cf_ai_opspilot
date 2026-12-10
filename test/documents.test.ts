@@ -4,7 +4,11 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
-import { isSafeCommand, documentGuard } from "../src/document-guard";
+import {
+  documentGuard,
+  isSafeCommand,
+  type Removal
+} from "../src/document-guard";
 import {
   createIncident,
   type EvidenceInput,
@@ -101,7 +105,7 @@ const RUNBOOK_DRAFT: RunbookDraft = {
   steps: [
     {
       action: "Check the response status of the root path.",
-      command: "curl -sI https://example.com/",
+      command: "curl -sI https://unavailable.opspilot-demo.test/",
       expected: "A 200 status; a 5xx status points at the origin."
     },
     {
@@ -111,12 +115,13 @@ const RUNBOOK_DRAFT: RunbookDraft = {
     },
     {
       action: "Post the result.",
-      command: "curl -X POST -d status=ok https://example.com/hook",
+      command:
+        "curl -X POST -d status=ok https://unavailable.opspilot-demo.test/hook",
       expected: "Accepted."
     },
     {
       action: "Look up the DNS records.",
-      command: "dig example.com A",
+      command: "dig unavailable.opspilot-demo.test A",
       expected: "The expected addresses."
     }
   ],
@@ -216,6 +221,40 @@ describe("document guard", () => {
       )
     ).toBe("network_text");
     expect(guard.checkText("x".repeat(301), 300)).toBe("too_long");
+  });
+
+  it("refuses hostnames outside the incident when hosts are given", () => {
+    const scoped = documentGuard({
+      evidenceIds: new Set(),
+      confirmedRootCause: false,
+      networkText: [],
+      hosts: new Set(["bad-gateway.opspilot-demo.test"])
+    });
+    expect(scoped.checkText("Check DNS for example.com.", 300)).toBe(
+      "unknown_host"
+    );
+    expect(scoped.checkText("Run `dig example.org` first.", 300)).toBe(
+      "unknown_host"
+    );
+    for (const ok of [
+      "Check DNS for bad-gateway.opspilot-demo.test.",
+      "Check www.bad-gateway.opspilot-demo.test and opspilot-demo.test.",
+      "Read the notes in index.html, e.g. the node.js section.",
+      "Compare with 192.0.2.40."
+    ])
+      expect(scoped.checkText(ok, 300)).toBeNull();
+    const removed: Removal[] = [];
+    expect(
+      scoped.command("steps[0]", "curl -I https://example.com/", removed)
+    ).toBeNull();
+    expect(removed).toEqual([{ field: "steps[0]", reason: "unknown_host" }]);
+    expect(
+      scoped.command(
+        "steps[1]",
+        "openssl s_client -connect bad-gateway.opspilot-demo.test:443",
+        removed
+      )
+    ).not.toBeNull();
   });
 
   it("accepts a stated cause once the team confirmed a root cause", () => {
@@ -340,12 +379,12 @@ describe("runbooks", () => {
     );
     expect(runbook.generatedBy).toBe("code+ai");
     expect(runbook.steps.map((s) => s.command)).toEqual([
-      "curl -sI https://example.com/",
-      "dig example.com A"
+      "curl -sI https://unavailable.opspilot-demo.test/",
+      "dig unavailable.opspilot-demo.test A"
     ]);
     expect(runbook.safeCommands).toEqual([
-      "curl -sI https://example.com/",
-      "dig example.com A"
+      "curl -sI https://unavailable.opspilot-demo.test/",
+      "dig unavailable.opspilot-demo.test A"
     ]);
     expect(runbook.narrative.removed).toEqual([
       { field: "steps[1]", reason: "unsafe_command" },
@@ -354,6 +393,47 @@ describe("runbooks", () => {
     expect(runbook.verification).toEqual([
       "The root path returns 200 again (compare with EV-1)."
     ]);
+  });
+
+  it("drops drafted lines that name hosts outside the incident", async () => {
+    const store = setup();
+    const runbook = await generateDocument(
+      store,
+      "runbook",
+      NOW + 100,
+      drafter({
+        ...RUNBOOK_DRAFT,
+        purpose: "Troubleshoot bad gateway errors on example.com",
+        requiredAccess: ["Admin access to example.com", "Access to logs."],
+        steps: [
+          {
+            action: "Check DNS resolution for the target",
+            command: "dig example.com",
+            expected: "The IP address of the target."
+          },
+          {
+            action:
+              "Check the root path of www.unavailable.opspilot-demo.test.",
+            command: "curl -I https://www.unavailable.opspilot-demo.test/",
+            expected: "A 200 status."
+          }
+        ]
+      })
+    );
+    const md = runbookToMarkdown(runbook);
+    expect(md).not.toContain("example.com");
+    expect(runbook.purpose).toContain("unavailable.opspilot-demo.test");
+    expect(runbook.requiredAccess).toEqual(["Access to logs."]);
+    expect(runbook.steps.map((s) => s.command)).toEqual([
+      "curl -I https://www.unavailable.opspilot-demo.test/"
+    ]);
+    expect(runbook.narrative.removed).toEqual(
+      expect.arrayContaining([
+        { field: "purpose", reason: "unknown_host" },
+        { field: "requiredAccess", reason: "unknown_host" },
+        { field: "steps[0]", reason: "unknown_host" }
+      ])
+    );
   });
 
   it("never turns injected DNS text into a step", async () => {

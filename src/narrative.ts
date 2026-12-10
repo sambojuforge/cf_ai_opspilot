@@ -79,7 +79,7 @@ ${COMMON_RULES}
 Return your draft only by calling ${DRAFT_TOOL.report}.`,
   runbook: `You draft a reusable troubleshooting runbook from one incident investigation, for engineers who meet similar symptoms later. It will be labelled as an AI-assisted draft that needs engineering review.
 ${COMMON_RULES}
-Steps are things a person does; the app never runs anything. A step's command may only use dig, nslookup, curl -I, openssl s_client, traceroute or mtr, with no pipes, redirects or other shell operators, and never sends data or credentials. Use placeholder hosts such as example.com rather than real ones from the data unless the step checks the incident's own target. Prefer general steps that apply to similar incidents.
+Steps are things a person does; the app never runs anything. A step's command may only use dig, nslookup, curl -I, openssl s_client, traceroute or mtr, with no pipes, redirects or other shell operators, and never sends data or credentials. Name only the incident's own target in steps and commands; never use example.com or any other hostname, because code removes lines that name hosts outside the incident. Prefer general steps that apply to similar incidents.
 Return your draft only by calling ${DRAFT_TOOL.runbook}.`
 };
 

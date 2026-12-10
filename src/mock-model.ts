@@ -155,35 +155,49 @@ const REPORT_DRAFT = {
   followUpWork: ["Review this simulated draft before using it."]
 };
 
-const RUNBOOK_DRAFT = {
-  purpose: `${MOCK_DRAFT_LABEL} Check whether a site's DNS and HTTPS answer as expected.`,
-  prerequisites: ["The hostname that users report as failing."],
-  requiredAccess: ["A terminal with dig and curl."],
-  steps: [
-    {
-      action: "Look up the host's address records.",
-      command: "dig example.com A",
-      expected: "One or more A records; NXDOMAIN means the name does not exist."
-    },
-    {
-      action: "Send a HEAD request to the root path.",
-      command: "curl -sI https://example.com/",
-      expected:
-        "A 2xx or 3xx status; a 5xx status points at the origin or proxy."
-    }
-  ],
-  decisionPoints: ["If DNS fails, check the zone before the origin."],
-  escalation: [
-    "Errors continue after the checks and the cause is outside your team."
-  ],
-  mitigation: [
-    "Consider serving a static error page while the origin recovers."
-  ],
-  verification: [
-    "Repeat both checks and compare with the incident's evidence."
-  ],
-  preventive: ["Alert on the rate of 5xx responses."]
-};
+/** The incident target named in a draft request, if it is a hostname. */
+function draftTarget(prompt: Prompt): string | null {
+  const target = /"target":"([^"]*)"/.exec(latestUserText(prompt))?.[1] ?? "";
+  return /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/i.test(
+    target
+  )
+    ? target.toLowerCase()
+    : null;
+}
+
+/** A runbook draft that names only the incident's own target. */
+function runbookDraft(host: string | null) {
+  return {
+    purpose: `${MOCK_DRAFT_LABEL} Check whether a site's DNS and HTTPS answer as expected.`,
+    prerequisites: ["The hostname that users report as failing."],
+    requiredAccess: ["A terminal with dig and curl."],
+    steps: [
+      {
+        action: "Look up the host's address records.",
+        command: host ? `dig ${host} A` : "",
+        expected:
+          "One or more A records; NXDOMAIN means the name does not exist."
+      },
+      {
+        action: "Send a HEAD request to the root path.",
+        command: host ? `curl -sI https://${host}/` : "",
+        expected:
+          "A 2xx or 3xx status; a 5xx status points at the origin or proxy."
+      }
+    ],
+    decisionPoints: ["If DNS fails, check the zone before the origin."],
+    escalation: [
+      "Errors continue after the checks and the failing part is owned by another team."
+    ],
+    mitigation: [
+      "Consider serving a static error page while the origin recovers."
+    ],
+    verification: [
+      "Repeat both checks and compare with the incident's evidence."
+    ],
+    preventive: ["Alert on the rate of 5xx responses."]
+  };
+}
 
 /** One scripted step of a chat turn or a document draft. */
 export function mockStep(options: CallOptions): StreamPart[] {
@@ -199,7 +213,9 @@ export function mockStep(options: CallOptions): StreamPart[] {
   if (forced === "submitReportDraft")
     return callParts([{ toolName: forced, input: REPORT_DRAFT }]);
   if (forced === "submitRunbookDraft")
-    return callParts([{ toolName: forced, input: RUNBOOK_DRAFT }]);
+    return callParts([
+      { toolName: forced, input: runbookDraft(draftTarget(options.prompt)) }
+    ]);
 
   const prompt = options.prompt;
   const results = resultsThisTurn(prompt);
