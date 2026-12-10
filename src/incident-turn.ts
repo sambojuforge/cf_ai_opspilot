@@ -98,6 +98,33 @@ export function turnContext(messages: UIMessage[]): TurnContext {
   };
 }
 
+/** Per-turn refusals after which more diagnostics in the turn are pointless. */
+const TURN_LIMIT_REASONS = new Set([
+  "turn_dns_limit",
+  "turn_http_limit",
+  "turn_subrequest_budget"
+]);
+
+/**
+ * Whether a step got back a repeated diagnostic (reusedInTurn) or a refusal
+ * for a per-turn limit. Read from the app's own tool results.
+ */
+export function stepHitDiagnosticLimit(step: {
+  toolResults: readonly { output: unknown }[];
+}): boolean {
+  return step.toolResults.some((result) => {
+    const output = result.output as {
+      reusedInTurn?: unknown;
+      reason?: unknown;
+    } | null;
+    return (
+      output?.reusedInTurn === true ||
+      (typeof output?.reason === "string" &&
+        TURN_LIMIT_REASONS.has(output.reason))
+    );
+  });
+}
+
 export interface TurnOptions {
   model: LanguageModel;
   store: IncidentStore;
@@ -149,8 +176,12 @@ export function incidentTurn(options: TurnOptions) {
     // The last allowed step gets no tools at all, so every turn ends with a
     // text reply instead of stopping silently after a tool call. If the
     // model still sends no text, the reply guard sends a fixed fallback.
-    prepareStep: ({ stepNumber }) =>
-      stepNumber >= MAX_STEPS - 1
+    //
+    // Once a diagnostic comes back as a repeat or a refused per-turn limit,
+    // the model has all it can get this turn: the next step gets no tools,
+    // so it answers instead of spending model calls on more repeats.
+    prepareStep: ({ stepNumber, steps }) =>
+      stepNumber >= MAX_STEPS - 1 || steps.some(stepHitDiagnosticLimit)
         ? { toolChoice: "none" as const, activeTools: [] }
         : {},
     abortSignal: options.abortSignal,

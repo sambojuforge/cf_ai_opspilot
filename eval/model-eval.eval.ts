@@ -5,6 +5,8 @@
  *
  *   OPSPILOT_EVAL=1 OPSPILOT_EVAL_MODEL=<key> OPSPILOT_EVAL_USED_TODAY=<Neurons used today> npm run eval:model
  *
+ * OPSPILOT_EVAL_SET=<original|regression|diagnostics> runs one set only.
+ *
  * See docs/MODEL-EVALUATION.md for the method and the budget rules. Each run
  * writes a new file named by its start time, so earlier results are never
  * overwritten.
@@ -55,7 +57,12 @@ describe.skipIf(!enabled)("model evaluation (spends Neurons)", () => {
     const results: (CaseResult & { neurons: number })[] = [];
     try {
       const ai = createAI({ binding: proxy.env.AI });
-      for (const c of CASES) {
+      const only = process.env.OPSPILOT_EVAL_SET;
+      const selected = only
+        ? CASES.filter((c) => (c.set ?? "original") === only)
+        : CASES;
+      if (selected.length === 0) throw new Error(`No cases in set "${only}".`);
+      for (const c of selected) {
         const before = spentEvents.length;
         const removed: RemovedSegment[] = [];
         // The same wrapping as the app: budget gate and reply guard.

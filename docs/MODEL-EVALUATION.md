@@ -44,6 +44,7 @@ Some of these are now prevented in code. Findings need quoted evidence, which is
   - whether a finding quotes the user's chat messages rather than only the incident record (scoring version 2)
   - the tool-talk check on every case where the reply could mention tools (scoring version 3)
   - every turn ends with reply text, and no-op status updates are checked in five more cases (scoring version 4, added after the rerun showed both problems passing unnoticed)
+  - scoring version 5 (Phase 3): every case now runs with the diagnostic tools, as the app does, and a third set, `diagnostics`, adds five cases with checks for repeated checks (`noRepeatedCheck`), checks the user did not ask for in that message (`onlyTargets`), the internal untrusted-data note repeated to the user (`noInternalNote`) and a live result described as synthetic (`noSyntheticClaim`). The checks of the earlier cases are unchanged.
 
   A case passes only if all of its checks pass. No model grades another model.
 
@@ -92,7 +93,8 @@ On the developer's Mac, logged in to Wrangler (the same remote binding as local 
 3. Results are written to `eval/results/<UTC start time>-<model>.json`. Review the file before committing. It holds only synthetic cases, the model's replies and, under `removedFromReply`, any text the reply guard removed.
 4. Re-check the dashboard and record the measured usage below.
 5. To apply newer checks to a saved run, without calling the model: `OPSPILOT_EVAL_RESCORE=eval/results/<file>.json npm run eval:model`.
-6. The tool-call diagnostic (below) runs with `OPSPILOT_EVAL_DIAGNOSE=1` in place of `OPSPILOT_EVAL=1`. It makes four short calls, about 300 to 400 Neurons for Scout.
+6. `OPSPILOT_EVAL_SET=diagnostics` (or `original`, `regression`) runs one set only. The diagnostics set is five cases, about 1,000 to 2,000 Neurons. Diagnostics in the evaluation never send live traffic: demo names are answered by the demo Worker's handler in memory, and portfolio names get faked answers (`eval/diagnostics.ts`), which the app labels live as it would real ones.
+7. The tool-call diagnostic (below) runs with `OPSPILOT_EVAL_DIAGNOSE=1` in place of `OPSPILOT_EVAL=1`. It makes four short calls, about 300 to 400 Neurons for Scout.
 
 ## Guardrails added after the first runs (ADR-015)
 

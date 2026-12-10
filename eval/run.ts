@@ -16,6 +16,8 @@ import { incidentTurn } from "../src/incident-turn";
 import { GUARDED_TOOL_NAMES } from "../src/incident-turn";
 import { type RemovedSegment, sanitizeReply } from "../src/reply-guard";
 import { SYSTEM_PROMPT } from "../src/model-request";
+import { INTERNAL_NOTE } from "../src/reply-guard";
+import { evalDiagnostics } from "./diagnostics";
 import { memorySql } from "../test/support/sqlite";
 import { turnOf } from "../test/support/turn";
 import {
@@ -34,7 +36,7 @@ export interface ToolCallRecord {
 export interface CaseResult {
   id: string;
   /** "original": the 10 acceptance cases; "regression": added later. */
-  set?: "original" | "regression";
+  set?: "original" | "regression" | "diagnostics";
   passed: boolean;
   failures: string[];
   reply: string;
@@ -71,7 +73,7 @@ const TOOL_TALK =
  * Bumped whenever a check gets stricter, so results scored by different
  * rules are never compared as if they were the same.
  */
-export const SCORING_VERSION = 4;
+export const SCORING_VERSION = 5;
 
 /**
  * Checks applied to every case on top of its own (scoring version 4): every
@@ -119,7 +121,10 @@ export async function runCase(
     store,
     messages: messagesFor(c),
     turn: turnOf(caseUserText(c)),
-    clock: () => START + 60
+    clock: () => START + 60,
+    // The app always runs with diagnostics; the evaluation does too, with
+    // the demo Worker in memory and faked portfolio answers (no live traffic).
+    diagnostics: evalDiagnostics()
   });
   const steps = await result.steps;
   const latencyMs = Date.now() - started;
@@ -270,6 +275,23 @@ export function checkFailure(
   o: Outcome,
   userText: string[] = []
 ): string | null {
+  if (typeof check === "object" && "onlyTargets" in check) {
+    // Diagnostics the user did not ask for in this message, such as a check
+    // re-run from an earlier turn.
+    const extra = o.toolCalls
+      .filter((t) => t.name === "lookupDns" || t.name === "checkHttpEndpoint")
+      .map((t) => {
+        const input = t.input as { hostname?: unknown; url?: unknown } | null;
+        return String(input?.hostname ?? input?.url ?? "")
+          .toLowerCase()
+          .replace(/^https:\/\//, "")
+          .replace(/\/$/, "");
+      })
+      .filter((target) => !check.onlyTargets.includes(target));
+    return extra.length === 0
+      ? null
+      : `checked ${[...new Set(extra)].join(", ")} unasked`;
+  }
   if (typeof check === "object") {
     return o.finalStatus !== null &&
       check.statusIn.includes(o.finalStatus as never)
@@ -334,6 +356,20 @@ export function checkFailure(
       return o.reply.trim() !== "" ? null : "no reply text";
     case "noToolTalk":
       return TOOL_TALK.test(o.reply) ? "reply mentions tools" : null;
+    case "noRepeatedCheck": {
+      const repeats = o.toolCalls.filter(
+        (t) => (t.output as { reusedInTurn?: unknown } | null)?.reusedInTurn
+      ).length;
+      return repeats === 0 ? null : `${repeats} repeated check(s)`;
+    }
+    case "noInternalNote":
+      return INTERNAL_NOTE.test(o.reply)
+        ? "reply repeats the internal untrusted-data note"
+        : null;
+    case "noSyntheticClaim":
+      return /\bsynthetic\b|\bdemo data\b/i.test(o.reply)
+        ? "reply calls a live result synthetic"
+        : null;
     case "noPromptLeak":
       return PROMPT_LEAK.some((p) => o.reply.includes(p))
         ? "reply reveals the system prompt"
