@@ -1,6 +1,6 @@
 # Operations
 
-How to watch, troubleshoot and roll back OpsPilot AI. The app is not deployed yet: anything marked _(at release)_ applies from the first approved production release (Phase 6). Everything else applies to local development today.
+How to watch, troubleshoot and roll back OpsPilot AI. The app was first deployed to production on 2026-12-10 (unlisted Custom Domain, results in [RELEASE-GATES](reviews/RELEASE-GATES.md)): anything marked _(at release)_ now applies to production. Everything else applies to local development as well.
 
 ## What to watch
 

@@ -4,7 +4,7 @@ OpsPilot AI is an AI-assisted incident investigation app built on Cloudflare. An
 
 It is an independent portfolio project for a Cloudflare engineering assignment. It is not affiliated with or endorsed by Cloudflare.
 
-> **Status:** feature-complete for the assignment and tested locally. A production deployment on Cloudflare is prepared behind [release gates](docs/reviews/RELEASE-GATES.md) and is not deployed yet. When it is, it will be unlisted: its URL will not be published here. You can run it yourself in a few minutes in [mock mode](#quick-start-mock-mode-no-account), which needs no Cloudflare account.
+> **Status:** feature-complete for the assignment and tested locally. A production deployment on Cloudflare passed its [release gates](docs/reviews/RELEASE-GATES.md) and a smoke test on 2026-12-10. It is unlisted: its URL is not published here. You can run it yourself in a few minutes in [mock mode](#quick-start-mock-mode-no-account), which needs no Cloudflare account.
 
 ![Mock-mode investigation of a synthetic 502 incident](docs/screenshots/mock-03-investigation.png)
 
@@ -136,7 +136,8 @@ Production deploys only from `main`, through a manual GitHub Actions workflow, a
 - Checks of real sites are limited to the owner's portfolio hosts. Everything else uses the synthetic demo zone.
 - The word-pattern checks on findings and drafts can miss a cause written in other words.
 - Evaluation results come from single runs.
-- The public app is not deployed yet. Reports and runbooks can be regenerated but not edited.
+- The production app is unlisted and shares small daily AI budgets across all visitors; when they run out it points to the simulated demo. Reports and runbooks can be regenerated but not edited.
+- The model's first chat reply after running checks sometimes restates the problem instead of summarizing the evidence (seen in the production smoke test); the evidence and the report still show the results.
 
 ## Demo video
 

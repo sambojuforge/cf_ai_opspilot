@@ -1,9 +1,9 @@
 # Session lifecycle, data retention and deletion
 
-| Field   | Value                                                          |
-| ------- | -------------------------------------------------------------- |
-| Status  | Implemented on `dev` (Phase 2, commits 2 and 3). Not deployed. |
-| Decided | 2026-12-09, prompt entries 11 and 12; ADR-012 and ADR-013      |
+| Field   | Value                                                                     |
+| ------- | ------------------------------------------------------------------------- |
+| Status  | Implemented in Phase 2 (commits 2 and 3); in production since 2026-12-10. |
+| Decided | 2026-12-09, prompt entries 11 and 12; ADR-012 and ADR-013                 |
 
 OpsPilot AI uses anonymous sessions and synthetic incident data. It keeps that data only while it is reachable and in use.
 
