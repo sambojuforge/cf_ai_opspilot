@@ -172,6 +172,20 @@ Claude listed the owner's steps: commit the release-prep files, run the single e
 
 **2:19 to 2:31 PM.** Screenshots and terminal output only, omitted: the production smoke test and the second deploy (results in RELEASE-GATES.md).
 
+**2:36 PM.** Terminal output only, omitted: commit of the production smoke-test record.
+
+**2:37 PM.** The history rewrite approval is prompt entry 27 (its own file).
+
+**2:44 to 2:49 PM.** Terminal output only, omitted: backup, validation of the rewritten history, the forced push and the fresh-clone checks (results in PUBLIC-READINESS-REVIEW.md).
+
+**2:52 PM.** The public repository approval is prompt entry 28 (its own file).
+
+**2:56 PM.** Prompt entry 29 (its own file).
+
+**3:07 PM.** Prompt entry 30 (its own file).
+
+**3:08 PM.** Prompt entry 31 (its own file).
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

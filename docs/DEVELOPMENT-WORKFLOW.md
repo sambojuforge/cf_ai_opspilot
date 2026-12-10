@@ -89,7 +89,7 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 | Workers AI           | Remote binding, developer login | Binding                                       |
 | Deploys              | Never                           | Manual workflow from `main`                   |
 
-## CI/CD _(`ci.yml` in place and verified; `deploy.yml` proposed)_
+## CI/CD
 
 Two workflows replace the starter's workflows.
 
@@ -103,7 +103,7 @@ Two workflows replace the starter's workflows.
 - Third-party actions pinned to full commit SHAs.
 - Never deploys anything.
 
-**`deploy.yml`** (drafted, not yet run) is triggered only by `workflow_dispatch`, with a guard that the ref is `refs/heads/main`:
+**`deploy.yml`** is triggered only by `workflow_dispatch`, with guards that the ref is `refs/heads/main` and that the workflow runs in the owner's private deployment repository. In the public repository and in forks the job is skipped:
 
 - Re-runs the CI checks, then `wrangler deploy` using a least-privilege API token stored as a repository secret.
 - No `pull_request` or `pull_request_target` triggers, so pull requests can never reach deployment credentials.
@@ -111,7 +111,7 @@ Two workflows replace the starter's workflows.
 
 Cloudflare's own Git integration (Workers Builds) stays disconnected so only one mechanism deploys.
 
-**Plan limits.** On a private repository with GitHub Free, environment required reviewers, wait timers, environment secrets and deployment-branch restrictions are not available ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)). While private, the controls are the manual trigger, the `main` guard, and a single-owner repository. Branch protection and a `production` environment with required reviewers will be enabled when the repository becomes public (or earlier on a paid plan).
+**Plan limits.** On a private repository with GitHub Free, environment required reviewers, wait timers, environment secrets and deployment-branch restrictions are not available ([GitHub docs](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)). The controls are the manual trigger, the `main` and repository guards, and a single-owner private repository. Production deploys stay in that private repository; the public repository, `cf_ai_opspilot`, holds the same sanitized history and has no deployment credentials.
 
 ## Production release
 
@@ -127,11 +127,26 @@ Cloudflare's own Git integration (Workers Builds) stays disconnected so only one
 
 `wrangler rollback` returns production to the previous Worker version. Durable Object schema migrations must be backward compatible so a code rollback never strands data. Each release records the deployed version ID in the pull request.
 
-## DNS and custom domain _(not configured)_
+## DNS and custom domain
 
-The production hostname, a subdomain of the owner's portfolio zone, will be added as a Workers Custom Domain at the first approved production release. Cloudflare creates one DNS record for that hostname and issues its certificate. No other samboju.com record, nameserver, email setting or the existing website changes. If Cloudflare reports a conflicting record or requires broader changes, the release stops for review.
+The production hostname, a subdomain of the owner's portfolio zone, is attached as a Workers Custom Domain in the dashboard (first release, 2026-12-10), not in this repository. Cloudflare created one DNS record for that hostname and its certificate; no other record, nameserver, email setting or the existing website changed. `wrangler.jsonc` sets `workers_dev: false` and `preview_urls: false`, so the Worker has no other public endpoint.
 
-Before the first deploy, `wrangler.jsonc` will set `workers_dev: false` and `preview_urls: false` so the Worker has no alternative public endpoint.
+## Public release export
+
+The private repository is the only development repository and the only one that deploys. The public repository, `cf_ai_opspilot`, is a sanitized release copy of it, updated by hand, never synchronized automatically. Contributions to the public repository are reviewed and re-applied in the private repository; nothing flows back on its own.
+
+For each public release:
+
+1. Pick the approved private release (a commit on `main` or `dev`).
+2. Export only the branches to publish, with `git filter-repo`: the restricted names are replaced by redaction markers and `Claude-Session:` lines are removed from commit messages.
+3. Check that every branch tip's files are unchanged apart from those replacements.
+4. Run `npm run check`, `npm test` and `npm run build` on a clone of the export.
+5. Run Gitleaks over the full exported history.
+6. Search the full exported history, contents and messages, for the restricted names and session links: zero matches.
+7. Review branches, tags and repository metadata.
+8. Push the branches with explicit refspecs (never a mirror push), only after the owner approves.
+
+To deploy your own copy, use your own Cloudflare account: `npx wrangler login`, `npx wrangler secret put SESSION_SECRET`, `npm run build`, then `npx wrangler deploy` with your own Custom Domain or workers.dev settings.
 
 ## Known limitations
 

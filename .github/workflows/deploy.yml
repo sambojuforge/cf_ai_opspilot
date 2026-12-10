@@ -14,6 +14,11 @@
 #     because workers_dev and preview_urls are false.
 #   - The decision to deploy the demo-target Worker (needed by the service
 #     binding; it has no public URL).
+#
+# The job runs only in the owner's private deployment repository. In the
+# public copy of this repository, and in any fork, it is skipped, so neither
+# can deploy to the owner's account. To deploy your own copy, follow
+# docs/DEVELOPMENT-WORKFLOW.md with your own account and secrets.
 name: Deploy (manual, main only)
 
 on:
@@ -29,7 +34,7 @@ concurrency:
 jobs:
   deploy:
     name: Validate and deploy to production
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.repository == 'sambojuforge/cloudflare-opspilot-ai'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production

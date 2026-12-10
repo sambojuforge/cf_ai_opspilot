@@ -47,11 +47,11 @@ Evaluation spending: about 1,900 of the 50,000-Neuron local evaluation allowance
 
 Done on 2026-12-10: release batch, live local check, fresh-clone check, deploy approval (prompt entries 25 and 26, no WAF rule), merge to `main` (`68b01c4`), production deploy, smoke test and second deploy ([RELEASE-GATES](reviews/RELEASE-GATES.md)).
 
-| #   | Step                                                   | Commands or files                                                                    | Done when           |
-| --- | ------------------------------------------------------ | ------------------------------------------------------------------------------------ | ------------------- |
-| 1   | Owner decisions before publishing                      | F1 and F6 history rewrite, F5 rename (readiness review)                              | Recorded            |
-| 2   | Demo video, publish the repository, submission details | [DEMO-VIDEO-PLAN](DEMO-VIDEO-PLAN.md); readiness review "Before changing visibility" | Owner approves each |
-| 3   | Review the open Dependabot updates                     | Merge into `dev`, test, release through a pull request to `main`                     | CI green            |
+| #   | Step                                              | Commands or files                                                              | Done when           |
+| --- | ------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------- |
+| 1   | Owner decisions before publishing                 | F1 and F6 history rewrite, F5 rename (readiness review)                        | Recorded            |
+| 2   | Publish the public repository, submission details | Readiness review "Before changing visibility" (no demo video: prompt entry 31) | Owner approves each |
+| 3   | Review the open Dependabot updates                | Merge into `dev`, test, release through a pull request to `main`               | CI green            |
 
 ## Open risks
 
