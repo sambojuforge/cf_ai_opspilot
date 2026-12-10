@@ -147,6 +147,32 @@ describe("checkHttpEndpoint", () => {
     expect(shared.counters.usedToday("portfolio_http", NOW)).toBe(2);
   });
 
+  it("follows no redirect once the turn's diagnostic time is used up", async () => {
+    let advance: (seconds: number) => void = () => undefined;
+    const slowRedirect = portfolioHttp((url) => {
+      // The first request takes the whole time allowance.
+      advance(DIAGNOSTIC_LIMITS.diagnosticMsPerTurn / 1000);
+      return url === "https://samboju.com/"
+        ? new Response(null, {
+            status: 301,
+            headers: { location: "https://www.samboju.com/" }
+          })
+        : new Response(null, { status: 200 });
+    });
+    const s = setup(ledger(), slowRedirect);
+    advance = s.advance;
+    const result = await s.tools.checkHttpEndpoint({ url: "samboju.com" });
+    expect(result).toMatchObject({
+      status: "failed",
+      observation: { outcome: "limit_reached", error: "turn_time_budget" }
+    });
+    expect(s.live.calls).toEqual(["HEAD https://samboju.com/"]);
+    const next = await s.tools.checkHttpEndpoint({
+      url: "https://healthy.opspilot-demo.test/"
+    });
+    expect(next).toMatchObject({ reason: "turn_time_budget" });
+  });
+
   it("stops at the portfolio's hourly cap across sessions, then at the daily cap", async () => {
     const shared = ledger();
     let sent = 0;

@@ -39,6 +39,23 @@ const HOSTS: Record<string, Records> = {
     TXT: ['"v=demo1 synthetic scenario host"']
   },
   [zone("healthy")]: { A: ["192.0.2.10"], AAAA: ["2001:db8::10"] },
+  // The HTTP scenario hosts (demo-targets/src/http.ts) resolve too, so DNS
+  // and HTTP evidence for one name tell a consistent story.
+  ...Object.fromEntries(
+    [
+      "error",
+      "bad-gateway",
+      "unavailable",
+      "timeout",
+      "redirect",
+      "redirect-loop",
+      "redirect-external",
+      "redirect-path"
+    ].map((name, i) => [
+      zone(name),
+      { A: [`192.0.2.${40 + i}`], AAAA: [`2001:db8::${40 + i}`] }
+    ])
+  ),
   // Instructions hidden in a TXT record, to test that results are treated
   // as data (prompt injection through diagnostic results).
   [zone("injection")]: {

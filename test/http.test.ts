@@ -112,6 +112,10 @@ describe("runHttpCheck against the demo Worker", () => {
       outcome: "responded",
       finalStatus: 500
     });
+    expect(await check("bad-gateway.opspilot-demo.test")).toMatchObject({
+      outcome: "responded",
+      finalStatus: 502
+    });
     const unavailable = await check("unavailable.opspilot-demo.test");
     expect(unavailable.finalStatus).toBe(503);
     expect(unavailable.hops[0]?.headers["retry-after"]).toBe("120");

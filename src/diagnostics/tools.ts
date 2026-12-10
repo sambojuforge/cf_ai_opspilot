@@ -106,6 +106,8 @@ const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
     "Not checked: the HTTP check limit for this message was reached. Answer with the evidence you have.",
   turn_subrequest_budget:
     "Not checked: this message used its whole diagnostic request budget. Answer with the evidence you have.",
+  turn_time_budget:
+    "Not checked: this message's diagnostics used their time limit. Answer with the evidence you have.",
   session_daily_limit:
     "Not checked: this session reached its daily diagnostic limit. Answer with the evidence you have.",
   global_daily_limit:
@@ -400,6 +402,8 @@ export function diagnosticHandlers(deps: DiagnosticDeps) {
       }
     }
 
+    if (deps.budget.timeUp(deps.nowMs()))
+      return refuse(host.host, "turn_time_budget");
     const turnRefusal = deps.budget.startCheck("dns");
     if (turnRefusal) return refuse(host.host, turnRefusal);
     if (!deps.budget.takeSubrequest())
@@ -471,6 +475,8 @@ export function diagnosticHandlers(deps: DiagnosticDeps) {
       }
     }
 
+    if (deps.budget.timeUp(deps.nowMs()))
+      return refuse(target.url, "turn_time_budget", "http");
     const turnRefusal = deps.budget.startCheck("http");
     if (turnRefusal) return refuse(target.url, turnRefusal, "http");
     const sessionRefusal = counterRefusal(await deps.session.admit(now));
@@ -488,7 +494,10 @@ export function diagnosticHandlers(deps: DiagnosticDeps) {
       {
         // Every request to a portfolio host counts against the global and
         // portfolio caps, redirect hops included.
-        admitHop: async () => {
+        admitHop: async (index) => {
+          // A redirect hop starts only while the turn has time left.
+          if (index > 0 && deps.budget.timeUp(deps.nowMs()))
+            return "turn_time_budget";
           if (portfolio) {
             const refusal = counterRefusal(
               await deps.global.admit(true, deps.clock())

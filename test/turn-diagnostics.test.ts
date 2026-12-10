@@ -78,6 +78,9 @@ describe("tool loop guard", () => {
     expect(stepHitDiagnosticLimit(step({ reason: "turn_dns_limit" }))).toBe(
       true
     );
+    expect(stepHitDiagnosticLimit(step({ reason: "turn_time_budget" }))).toBe(
+      true
+    );
     expect(stepHitDiagnosticLimit(step({ reason: "not_allowed" }))).toBe(false);
     expect(stepHitDiagnosticLimit(step({ evidenceId: "EV-1" }))).toBe(false);
     expect(stepHitDiagnosticLimit({ toolResults: [] })).toBe(false);

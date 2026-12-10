@@ -31,6 +31,8 @@ Cloudflare's assignment asks for the actual AI prompt history. This file indexes
 | 2026-12-09 | [14: Gap fixes, final rerun and model finalization](docs/ai-prompts/2026-12-09-14-gap-fixes-and-model-finalization.md)                  | 2     | Added; criteria met, Llama 3.3 finalized         |
 | 2026-12-09 | [15: Phase 3 diagnostics approval with requirements](docs/ai-prompts/2026-12-09-15-phase3-diagnostics-approval.md)                      | 3     | Added, one domain redacted                       |
 | 2026-12-09 | [16: Evidence deduplication, evidence links and sanitization policy](docs/ai-prompts/2026-12-09-16-evidence-dedupe-and-sanitization.md) | 3     | Added, nothing to redact                         |
+| 2026-12-10 | [17: Phase 3 wrap-up, review and evaluation plan](docs/ai-prompts/2026-12-10-17-phase3-wrapup-and-review.md)                            | 3     | Added, nothing to redact                         |
+| 2026-12-10 | [18: Single evaluation run and accelerated completion plan](docs/ai-prompts/2026-12-10-18-single-eval-and-accelerated-plan.md)          | 3–6   | Added, nothing to redact                         |
 | 2026-12-09 | [Short prompts log](docs/ai-prompts/2026-12-09-short-prompts.md)                                                                        | 0–2   | Added; one message redacted, screenshots omitted |
 | 2026-12-10 | [Short prompts log](docs/ai-prompts/2026-12-10-short-prompts.md)                                                                        | 3     | Added                                            |
 

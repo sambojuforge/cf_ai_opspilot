@@ -4,7 +4,7 @@ OpsPilot AI is an AI-assisted incident investigation platform built on Cloudflar
 
 It is an independent portfolio project for a Cloudflare engineering assignment. It is not affiliated with or endorsed by Cloudflare.
 
-> **Status: in development (Phase 1 of 7 complete).** The app runs only on the developer's machine and is not deployed. See [ROADMAP.md](docs/ROADMAP.md).
+> **Status: in development (Phases 1 and 2 of 7 complete; Phase 3 built, its evaluation pending).** The app runs only on the developer's machine and is not deployed. See [ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -14,11 +14,12 @@ It is an independent portfolio project for a Cloudflare engineering assignment. 
 - Automatic deletion after 7 days without activity, and user deletion of one or all incidents ([docs/DATA-RETENTION.md](docs/DATA-RETENTION.md)).
 - Llama 3.3 70B on Workers AI (chosen by evaluation; configurable in `wrangler.jsonc`, see [docs/MODEL-EVALUATION.md](docs/MODEL-EVALUATION.md)) behind one usage gate: input and output token caps, per-turn, per-session and global daily Neuron budgets with atomic reservations, and message rate limits, with a plain message when a limit is reached ([docs/COSTS.md](docs/COSTS.md), [src/limits.ts](src/limits.ts)).
 - An incident sidebar to create, switch between and delete incidents, with each incident's severity and status and the remaining daily usage.
-- DNS lookups as evidence: the agent can look up the owner's portfolio hosts through Cloudflare's public resolver, and synthetic scenarios served by a local demo Worker through a service binding. Every result gets an evidence ID and a timeline entry, within strict limits ([docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md)).
+- Read-only diagnostics as evidence: DNS lookups and HTTPS `HEAD /` checks against the owner's portfolio hosts (Cloudflare's public resolver, shared hourly and daily caps, 5-minute cache labelled cached or live), and synthetic failure scenarios (errors, timeouts, redirects, injected headers) served by a local demo Worker through a service binding. SSRF protections check every redirect hop. Every result gets an evidence ID, a timeline entry and a chip in the chat, and an Evidence panel lists them ([docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md)).
+- Findings by category: observation, hypothesis or ruled out. Code refuses causal claims in observations and confirmed claims in hypotheses, so a possible cause is never shown as a root cause ([ADR-019](docs/DESIGN-DECISIONS.md)).
 - Tests with a mocked model, so CI never calls Workers AI.
 - CI on every push: format, lint, typecheck, tests, build, dependency audit and a Gitleaks secret scan of the full history.
 
-Still to come: findings by category (rest of Phase 3), then reports, runbooks and the dashboard (Phases 4 and 5).
+Still to come: the Phase 3 model evaluation with diagnostics enabled, then reports, runbooks and the dashboard (Phases 4 and 5).
 
 ## Tech stack
 
@@ -50,8 +51,10 @@ There is intentionally no deploy script. Production deploys run only from `main`
 ## Documentation
 
 - [Development workflow](docs/DEVELOPMENT-WORKFLOW.md): branches, local-only development, CI, release process.
+- [Architecture](docs/ARCHITECTURE.md): components, a chat turn, where state lives, Free-plan fit.
 - [Design decisions](docs/DESIGN-DECISIONS.md): architecture decision records.
-- [Diagnostics](docs/DIAGNOSTICS.md): the DNS tool, allowlist, demo Worker, limits and limitations. [Threat model](docs/THREAT-MODEL.md).
+- [Diagnostics](docs/DIAGNOSTICS.md): the DNS and HTTP tools, allowlist, demo Worker, limits and limitations. [Threat model](docs/THREAT-MODEL.md). [Phase 3 review](docs/reviews/PHASE-3-REVIEW.md).
+- [Model evaluation](docs/MODEL-EVALUATION.md): how the model was chosen, results, and the planned Phase 3 run.
 - [Costs](docs/COSTS.md): Free plan allowances, usage estimates and cost controls (target: $0 a month).
 - [Security](SECURITY.md): controls in place and how to report a vulnerability.
 - [AI prompt history](PROMPTS.md): the development prompts given to the AI coding assistant, as the assignment requires.

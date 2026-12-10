@@ -94,6 +94,13 @@ export const DIAGNOSTIC_LIMITS = {
    * count against a separate limit of 1,000. The rest is headroom.
    */
   subrequestsPerTurn: 24,
+  /**
+   * Wall-clock time the diagnostics of one turn may take before no new check
+   * or redirect hop starts, so a turn of slow or timed-out checks can't keep
+   * the user waiting for minutes. A request already sent still runs to its
+   * own timeout.
+   */
+  diagnosticMsPerTurn: 20_000,
   dnsLookupsPerTurn: 3,
   httpChecksPerTurn: 2,
   /** Failed requests are never retried automatically. */

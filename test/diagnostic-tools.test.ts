@@ -220,6 +220,21 @@ describe("lookupDns tool", () => {
     expect(budget.subrequestsUsed).toBe(1);
   });
 
+  it("starts no new lookup once the turn's diagnostic time is used up", async () => {
+    const { tools, demo, advance } = setup();
+    await tools.lookupDns({ hostname: "a.opspilot-demo.test", type: "A" });
+    advance(DIAGNOSTIC_LIMITS.diagnosticMsPerTurn / 1000);
+    const late = await tools.lookupDns({
+      hostname: "b.opspilot-demo.test",
+      type: "A"
+    });
+    expect(late).toMatchObject({
+      status: "rejected",
+      reason: "turn_time_budget"
+    });
+    expect(demo.calls).toHaveLength(1);
+  });
+
   it("enforces the session's daily limit", async () => {
     const counters = new SqlDiagnosticCounters(memorySql());
     for (let i = 0; i < DIAGNOSTIC_LIMITS.sessionPerDay; i += 1)
@@ -372,5 +387,39 @@ describe("lookupDns tool", () => {
       type: "ANY" as never
     });
     expect(result).toEqual({ error: "invalid_input" });
+  });
+});
+
+describe("TurnBudget time allowance", () => {
+  it("starts the clock at the first check and ends it after the allowance", () => {
+    const budget = new TurnBudget();
+    const start = 5_000_000;
+    expect(budget.timeUp(start)).toBe(false);
+    expect(
+      budget.timeUp(start + DIAGNOSTIC_LIMITS.diagnosticMsPerTurn - 1)
+    ).toBe(false);
+    expect(budget.timeUp(start + DIAGNOSTIC_LIMITS.diagnosticMsPerTurn)).toBe(
+      true
+    );
+  });
+});
+
+describe("demo zone consistency", () => {
+  it("resolves every HTTP scenario host, so DNS and HTTP evidence agree", () => {
+    for (const name of [
+      "error",
+      "bad-gateway",
+      "unavailable",
+      "timeout",
+      "redirect",
+      "redirect-loop",
+      "redirect-external",
+      "redirect-path"
+    ]) {
+      const answer = answerDemoQuery(`${name}.opspilot-demo.test`, "A");
+      expect(answer.Status).toBe(0);
+      expect(answer.Answer?.[0]?.data).toMatch(/^192\.0\.2\.\d+$/);
+    }
+    expect(answerDemoQuery("missing.opspilot-demo.test", "A").Status).toBe(3);
   });
 });

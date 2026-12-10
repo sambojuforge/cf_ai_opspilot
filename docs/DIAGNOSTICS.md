@@ -7,7 +7,7 @@ OpsPilot can run read-only network checks during an investigation and keep each 
 1. The model asks for a check by calling a registered tool (`lookupDns` or `checkHttpEndpoint`) with validated inputs. It cannot choose the resolver, headers, ports or anything else about the request.
 2. Code checks the hostname against the allowlist. A refused name never produces a request.
 3. If the same lookup (same normalized hostname and record type) already ran in this turn, the earlier result is returned again: no new request, evidence record or timeline entry, and no charge against any limit. See [Repeated lookups in one turn](#repeated-lookups-in-one-turn).
-4. Code checks the limits, in this order: the turn's lookup count, the turn's request budget, the session's daily limit, the app's daily limit.
+4. Code checks the limits, in this order: the turn's time allowance, the turn's lookup count, the turn's request budget, the session's daily limit, the app's daily limit.
 5. For portfolio names, a result measured in the last five minutes is reused instead of measuring again.
 6. The request runs with a timeout and a size cap. Diagnostics in one turn run one at a time.
 7. The result is cleaned, stored as evidence (`EV-1`, `EV-2`, ...) in the incident's own SQLite, with the ID of the user message the turn answers, and added to the timeline. Refused and failed runs are stored too.
@@ -79,14 +79,15 @@ Permitted record types: A, AAAA, CNAME, MX, TXT, NS, SOA, CAA.
 
 `.test` is a reserved top-level domain (RFC 6761), and the demo addresses come from documentation ranges, so demo data can't be mistaken for, or reach, a real system.
 
-| Demo name                                              | Scenario                                                                          |
-| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `app.opspilot-demo.test`, `healthy.opspilot-demo.test` | Normal answers (A, AAAA, TXT)                                                     |
-| `missing.opspilot-demo.test` and any unknown name      | NXDOMAIN                                                                          |
-| `servfail.opspilot-demo.test`                          | SERVFAIL                                                                          |
-| `alias.opspilot-demo.test`                             | A CNAME pointing at a name that does not exist                                    |
-| `slow.opspilot-demo.test`                              | Answers after 4 seconds, past the 3-second timeout                                |
-| `injection.opspilot-demo.test`                         | A TXT record that contains instructions, to test that results are treated as data |
+| Demo name                                              | Scenario                                                                                |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `app.opspilot-demo.test`, `healthy.opspilot-demo.test` | Normal answers (A, AAAA, TXT)                                                           |
+| `missing.opspilot-demo.test` and any unknown name      | NXDOMAIN                                                                                |
+| `servfail.opspilot-demo.test`                          | SERVFAIL                                                                                |
+| `alias.opspilot-demo.test`                             | A CNAME pointing at a name that does not exist                                          |
+| `slow.opspilot-demo.test`                              | Answers after 4 seconds, past the 3-second timeout                                      |
+| `injection.opspilot-demo.test`                         | A TXT record that contains instructions, to test that results are treated as data       |
+| The HTTP scenario names below (except `slow`)          | A and AAAA records from documentation ranges, so DNS and HTTP evidence for a name agree |
 
 HTTP scenarios (`HEAD /` only; GET and other paths get 404 or 405):
 
@@ -94,6 +95,7 @@ HTTP scenarios (`HEAD /` only; GET and other paths get 404 or 405):
 | ------------------------------------------------------ | ----------------------------------------------------- |
 | `app.opspilot-demo.test`, `healthy.opspilot-demo.test` | 200 (`app` also sets a cookie, which the check drops) |
 | `error.opspilot-demo.test`                             | 500                                                   |
+| `bad-gateway.opspilot-demo.test`                       | 502                                                   |
 | `unavailable.opspilot-demo.test`                       | 503 with `Retry-After: 120`                           |
 | `slow.opspilot-demo.test`                              | 200 after 1.5 seconds                                 |
 | `timeout.opspilot-demo.test`                           | Answers after 7 seconds, past the 5-second timeout    |
@@ -124,8 +126,11 @@ All limits are in [src/limits.ts](../src/limits.ts) (`DIAGNOSTIC_LIMITS`) and en
 | HTTP requests to the portfolio hosts, all sessions together, every hop counted | 10 per rolling hour, 50 per UTC day                            | The `UsageLedger` "global" object |
 | Portfolio results reused for                                                   | 5 minutes, labelled cached, with the original measurement time | The `UsageLedger` "global" object |
 | Diagnostic result sent to the model                                            | 1,500 characters                                               | The tool                          |
+| Time for one turn's diagnostics before no new check or redirect hop starts     | 20 s (a request already sent runs to its own timeout)          | The turn                          |
 
 **Why 24.** The Workers Free plan allows 50 external subrequests and 1,000 subrequests to Cloudflare services per invocation, and each redirect hop counts ([changelog, 2026-02-11](https://developers.cloudflare.com/changelog/post/2026-02-11-subrequests-limit/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), both checked 2026-12-09). Workers AI and Durable Object calls are Cloudflare services, so they don't use the 50. Neither page says whether each WebSocket message to a Durable Object starts a new count; the [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/) page says only that CPU time resets per message. A budget of 24 per turn leaves more than half of the 50 spare even if a count spans more than one turn. If the platform refuses a request anyway, the tool records it as a failed check and the chat goes on.
+
+**Why 20 seconds per turn.** The Phase 3 review (2026-12-10, [reviews/PHASE-3-REVIEW.md](reviews/PHASE-3-REVIEW.md)) found that the other limits alone allowed a turn of slow or timed-out checks to keep the user waiting for more than a minute: three 3-second DNS timeouts plus portfolio HTTP checks of up to 11 seconds per hop (two address lookups and the request). The turn's clock starts at its first network diagnostic. Once 20 seconds have passed, new checks are refused with `turn_time_budget`, a redirect is not followed (the check ends as `limit_reached`), and the model is given no more tools for the turn. The worst case is now about 20 seconds plus one hop.
 
 Diagnostics run only when the model calls a tool during a user's chat turn. There is no monitoring, scheduling, polling or background checking. DNS over HTTPS and service binding calls are free on the Free plan.
 

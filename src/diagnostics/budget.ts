@@ -10,21 +10,39 @@ import type { DiagnosticTool } from "../incidents";
 export type BudgetRefusal =
   | "turn_dns_limit"
   | "turn_http_limit"
-  | "turn_subrequest_budget";
+  | "turn_subrequest_budget"
+  | "turn_time_budget";
 
 export class TurnBudget {
   private subrequests = 0;
   private readonly checks: Record<DiagnosticTool, number> = { dns: 0, http: 0 };
   private queue: Promise<unknown> = Promise.resolve();
   private readonly results = new Map<string, Record<string, unknown>>();
+  private startedAtMs: number | null = null;
 
   constructor(
     private readonly limits: {
       subrequestsPerTurn: number;
       dnsLookupsPerTurn: number;
       httpChecksPerTurn: number;
+      diagnosticMsPerTurn?: number;
     } = DIAGNOSTIC_LIMITS
   ) {}
+
+  /**
+   * Whether this turn's diagnostics have used up their time
+   * (DIAGNOSTIC_LIMITS.diagnosticMsPerTurn). The clock starts at the first
+   * call, made just before the turn's first network request.
+   */
+  timeUp(nowMs: number): boolean {
+    if (this.startedAtMs === null) {
+      this.startedAtMs = nowMs;
+      return false;
+    }
+    const allowed =
+      this.limits.diagnosticMsPerTurn ?? DIAGNOSTIC_LIMITS.diagnosticMsPerTurn;
+    return nowMs - this.startedAtMs >= allowed;
+  }
 
   /** Counts one diagnostic of this kind, or refuses if the turn's cap is reached. */
   startCheck(tool: DiagnosticTool): BudgetRefusal | null {

@@ -102,7 +102,8 @@ export function turnContext(messages: UIMessage[]): TurnContext {
 const TURN_LIMIT_REASONS = new Set([
   "turn_dns_limit",
   "turn_http_limit",
-  "turn_subrequest_budget"
+  "turn_subrequest_budget",
+  "turn_time_budget"
 ]);
 
 /**

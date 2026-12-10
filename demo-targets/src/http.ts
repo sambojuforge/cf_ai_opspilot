@@ -32,6 +32,8 @@ const SCENARIOS: Record<string, DemoHttpAnswer> = {
   },
   [zone("healthy")]: { status: 200, headers: BASE, delayMs: 0 },
   [zone("error")]: { status: 500, headers: BASE, delayMs: 0 },
+  // A proxy in front of an unreachable origin (demonstration scenario B).
+  [zone("bad-gateway")]: { status: 502, headers: BASE, delayMs: 0 },
   [zone("unavailable")]: {
     status: 503,
     headers: { ...BASE, "retry-after": "120" },

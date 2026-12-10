@@ -196,7 +196,7 @@ export async function queryDns(
         : failed("failed", errorText(error));
     }
     if (response.status !== 200) {
-      await response.body?.cancel();
+      await response.body?.cancel().catch(() => undefined);
       return failed("failed", `The resolver answered HTTP ${response.status}.`);
     }
     let body: { text: string; truncated: boolean };

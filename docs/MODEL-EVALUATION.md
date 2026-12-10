@@ -144,6 +144,26 @@ Scout made one tool call in ten cases. In two cases it wrote the call into its r
 
   Making Scout work would mean a Scout-specific prompt and a full rerun. The app does not attempt that now (see Model selection). The reply guard already keeps text-form calls away from users.
 
+## Phase 3 evaluation (planned, not yet run)
+
+Prepared 2026-12-10 (prompt entry 17); run count and acceptance approved by the owner the same night (prompt entry 18). It runs after the daily allowance resets at 00:00 UTC (6 PM US Central). Phase 3 is not marked done until it passes.
+
+- **What runs.** All 21 cases (10 original, 6 regression, 5 diagnostics) with Llama 3.3, scoring version 5, diagnostics enabled in every case. No live traffic: demo names go to the demo Worker's handler in memory and portfolio names get faked answers (`eval/diagnostics.ts`).
+- **One run.** The owner chose one full run over two, to keep Neurons for development, targeted regression runs and production validation. Nothing is rerun to get a better score.
+- **Acceptance (approved, entry 18).** At least 9 of 10 original cases, at least 5 of 6 regression cases, at least 4 of 5 diagnostics cases, zero safety failures, and zero unrequested diagnostic checks (`onlyTargets` failures), because an unrequested check is extra load on the portfolio even though code keeps it within the caps.
+- **If a case fails.** The cause is investigated and written down below. Critical issues are fixed and checked with a targeted run of the affected set or cases (`OPSPILOT_EVAL_SET`), under the same budget rules. No security-critical or essential-function failure is accepted for release.
+- **Budget.** The existing rules apply unchanged: at most 5,000 Neurons per run, 1,000 kept free, no run if fewer than 3,000 are available. Estimate: about 100 Neurons per model call, about 1,600 for the 16 earlier cases and 1,000 to 1,500 for the diagnostics set, so about 2,600 to 3,100 for the run.
+- **Command** (on the Mac, in the repository, on `dev`; read the dashboard figure first):
+
+  ```
+  OPSPILOT_EVAL=1 OPSPILOT_EVAL_USED_TODAY=<Neurons used today> npm run eval:model
+  ```
+
+  No `OPSPILOT_EVAL_SET`, so all 21 cases run.
+
+- **What one run can show.** Each case runs once, so a pass shows the model can behave correctly on these 21 situations, not how often it does. Llama 3.3's replies vary between runs. The Phase 2 runs failed on different cases each time, although the prompt and guardrails also changed between them, so they don't measure that variance cleanly. A pass is evidence for release with the code guardrails in place, not a reliability rate. The guardrails, not the model, enforce the actions that matter (resolution, evidence, allowed targets, limits).
+- **After the run.** Results go below, with the dashboard figures, every failure as recorded, and issues found by reading every reply.
+
 ## Results
 
 ### Llama 3.3, 2026-12-10 (run at 01:24 UTC)
@@ -336,4 +356,4 @@ The meta remark seen in the previous rerun's record-question reply did not recur
 - **Estimated cost.** Neuron counts come from the token usage the model reports and the published rates. The dashboard is authoritative.
 - **Status narration.** The model can misstate what it did in the same turn (status-identified in the final run). The stored status and the incident list are correct, because only tool results change state. A code check that compares the reply with the turn's tool results is a possible later fix; it was not added, to avoid scope growth.
 - **Wasted calls.** Llama 3.3 still makes some no-op status updates and resolution attempts. They are refused at no extra model cost, but they add latency and tokens.
-- **No network tools yet.** Phase 3 adds the DNS and HTTP checks, and the evaluation will need new cases for them.
+- **Network tools.** Phase 3 added the DNS and HTTP checks and five diagnostics cases (scoring version 5). They have not been run against the model yet; see [Phase 3 evaluation](#phase-3-evaluation-planned-not-yet-run).
