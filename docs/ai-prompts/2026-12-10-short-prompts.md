@@ -59,6 +59,10 @@ Claude listed the owner's steps: commit the release-prep files, run the single e
 
 **About 2:25 AM and 2:32 AM.** Terminal output only, omitted: the commits (`1a6a532`, `d065ca7`, `59dbed7`), the push, the full 21-case run and the targeted rerun. The results are in MODEL-EVALUATION.md.
 
+**2:35 AM.** Terminal output only, omitted: commit `4050df1` and the push.
+
+**2:45 AM.** The revised release strategy is prompt entry 21 (its own file).
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

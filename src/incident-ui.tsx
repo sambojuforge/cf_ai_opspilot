@@ -36,10 +36,12 @@ import {
 } from "./incident-view";
 import { FIELD_LIMITS } from "./limits";
 import type { IncidentReport } from "./report";
+import type { Runbook } from "./runbook";
 import {
+  documentToJson,
   reportFileName,
-  reportToJson,
-  reportToMarkdown
+  reportToMarkdown,
+  runbookToMarkdown
 } from "./report-markdown";
 import type { UsageSummary } from "./usage";
 
@@ -739,34 +741,64 @@ function downloadText(name: string, text: string, type: string) {
   URL.revokeObjectURL(url);
 }
 
+const DOC_TEXT = {
+  report: {
+    heading: "Incident report",
+    generate: "Generate report",
+    done: "Report generated.",
+    intro:
+      "Facts, timeline, evidence and findings are written by code from this incident's record and your facts: nothing is guessed, and empty facts show as unknown. When AI is available, a short narrative, questions, recommendations and follow-up work are added as an AI-assisted draft that code checks first. Each session can make 3 AI drafts a day; after that, documents are built by code only. The newest 5 versions are kept."
+  },
+  runbook: {
+    heading: "Runbook",
+    generate: "Generate runbook",
+    done: "Runbook generated.",
+    intro:
+      "A reusable troubleshooting runbook from this investigation, labelled as an AI-assisted draft that needs engineering review. Code builds the symptoms, read-only checks and references; the AI draft adds steps and guidance, and code removes anything unsafe or unsupported. Commands are only shown, never run. Each session can make 3 AI drafts a day; the newest 5 versions are kept."
+  }
+} as const;
+
+/** Report and runbook panel: generate, preview as text, copy, download. */
 export function ReportPanel({
+  kind = "report",
   report,
   onGenerate,
   onClose
 }: {
-  report: IncidentReport | null;
+  kind?: "report" | "runbook";
+  report: IncidentReport | Runbook | null;
   onGenerate: () => Promise<string | null>;
   onClose: () => void;
 }) {
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const markdown = report ? reportToMarkdown(report) : null;
+  const text = DOC_TEXT[kind];
+  const markdown = !report
+    ? null
+    : report.schema === "opspilot.runbook"
+      ? runbookToMarkdown(report)
+      : reportToMarkdown(report);
 
   const generate = async () => {
     setBusy(true);
+    setMessage(
+      kind === "report"
+        ? "Generating the report..."
+        : "Generating the runbook..."
+    );
     const error = await onGenerate();
-    setMessage(error ?? "Report generated.");
+    setMessage(error ?? text.done);
     setBusy(false);
   };
 
   return (
     <aside
       className="w-[28rem] shrink-0 flex flex-col border-l border-kumo-line bg-kumo-base"
-      aria-label="Incident report"
+      aria-label={text.heading}
     >
       <div className="flex items-center justify-between px-4 py-3 border-b border-kumo-line">
         <h2 className="text-sm font-semibold text-kumo-default">
-          Incident report
+          {text.heading}
           {report && (
             <span className="ml-2 font-normal text-kumo-subtle">
               version {report.version}
@@ -779,9 +811,7 @@ export function ReportPanel({
       </div>
       <div className="flex-1 overflow-y-auto p-3 space-y-3">
         <Text size="xs" variant="secondary">
-          Built by code from this incident&apos;s record, your facts, the
-          timeline, findings and evidence. No AI is used and nothing is guessed:
-          empty facts show as unknown. The newest 5 versions are kept.
+          {text.intro}
         </Text>
         <div className="flex flex-wrap gap-2">
           <Button
@@ -790,7 +820,7 @@ export function ReportPanel({
             disabled={busy}
             onClick={() => void generate()}
           >
-            {report ? "Regenerate" : "Generate report"}
+            {report ? "Regenerate" : text.generate}
           </Button>
           {report && markdown && (
             <>
@@ -825,7 +855,7 @@ export function ReportPanel({
                 onClick={() =>
                   downloadText(
                     reportFileName(report, "json"),
-                    reportToJson(report),
+                    documentToJson(report),
                     "application/json"
                   )
                 }
@@ -844,7 +874,7 @@ export function ReportPanel({
           </pre>
         ) : (
           <Text size="xs" variant="secondary">
-            No report yet.
+            Nothing generated yet.
           </Text>
         )}
       </div>

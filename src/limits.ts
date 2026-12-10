@@ -53,7 +53,14 @@ export const MAX_FACT_CONTEXT_CHARS = 300;
 export const DOCUMENT_LIMITS = {
   versionsKept: 5,
   maxChars: 24_000,
-  minSecondsBetween: 10
+  minSecondsBetween: 10,
+  /** AI drafts (reports and runbooks together) per session per UTC day (D8). */
+  aiDraftsPerSessionPerDay: 3,
+  /** Output caps for one draft, in tokens (D8). The chat's cap stays 512. */
+  reportOutputTokens: 900,
+  runbookOutputTokens: 1_200,
+  /** Largest incident data sent with a draft request, in characters (about 4,000 tokens). */
+  draftInputChars: 12_000
 } as const;
 
 /** Most timeline entries and findings returned to the model at once. */

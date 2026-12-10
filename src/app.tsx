@@ -28,6 +28,7 @@ import {
   STATUS_LABELS
 } from "./incident-view";
 import type { IncidentReport } from "./report";
+import type { Runbook } from "./runbook";
 import { MAINTENANCE_REPLY } from "./ops-mode";
 import {
   Badge,
@@ -57,7 +58,8 @@ import {
   BugIcon,
   ListChecksIcon,
   NotePencilIcon,
-  FileTextIcon
+  FileTextIcon,
+  BookOpenTextIcon
 } from "@phosphor-icons/react";
 
 function ThemeToggle() {
@@ -280,10 +282,11 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
   const [findings, setFindings] = useState<FindingView[]>([]);
   const [facts, setFacts] = useState<IncidentFacts>({});
   // One side panel at a time.
-  type PanelName = "evidence" | "facts" | "report";
+  type PanelName = "evidence" | "facts" | "report" | "runbook";
   const [panel, setPanel] = useState<PanelName | null>(null);
   const showEvidence = panel === "evidence";
   const [report, setReport] = useState<IncidentReport | null>(null);
+  const [runbook, setRunbook] = useState<Runbook | null>(null);
   const togglePanel = (name: PanelName) =>
     setPanel((open) => (open === name ? null : name));
   const [selectedEvidence, setSelectedEvidence] = useState<string | null>(null);
@@ -386,19 +389,33 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
       .catch(() => setReport(null));
   }, [panel, connected, agent]);
 
-  /** Builds a new report version with code; returns an error message or null. */
-  const generateReport = useCallback(async (): Promise<string | null> => {
-    try {
-      setReport((await agent.call("generateReport")) as IncidentReport);
-      return null;
-    } catch (error) {
-      return error instanceof Error && error.message.includes("too_soon")
-        ? "A report was just generated. Wait a few seconds and try again."
-        : "Could not generate the report. Check your connection and try again.";
-    } finally {
-      onChanged();
-    }
-  }, [agent, onChanged]);
+  // Load the newest stored runbook when the runbook panel opens.
+  useEffect(() => {
+    if (panel !== "runbook" || !connected) return;
+    agent
+      .call("getRunbook")
+      .then((data) => setRunbook((data as Runbook | null) ?? null))
+      .catch(() => setRunbook(null));
+  }, [panel, connected, agent]);
+
+  /** Generates a new document version; returns an error message or null. */
+  const generateDocument = useCallback(
+    async (kind: "report" | "runbook"): Promise<string | null> => {
+      try {
+        if (kind === "report")
+          setReport((await agent.call("generateReport")) as IncidentReport);
+        else setRunbook((await agent.call("generateRunbook")) as Runbook);
+        return null;
+      } catch (error) {
+        return error instanceof Error && error.message.includes("too_soon")
+          ? "One was just generated. Wait a few seconds and try again."
+          : "Could not generate it. Check your connection and try again.";
+      } finally {
+        onChanged();
+      }
+    },
+    [agent, onChanged]
+  );
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -462,6 +479,15 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
                 onClick={() => togglePanel("report")}
               >
                 Report
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<BookOpenTextIcon size={14} />}
+                aria-pressed={panel === "runbook"}
+                onClick={() => togglePanel("runbook")}
+              >
+                Runbook
               </Button>
               <Button
                 variant="secondary"
@@ -801,7 +827,15 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
       {panel === "report" && (
         <ReportPanel
           report={report}
-          onGenerate={generateReport}
+          onGenerate={() => generateDocument("report")}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === "runbook" && (
+        <ReportPanel
+          kind="runbook"
+          report={runbook}
+          onGenerate={() => generateDocument("runbook")}
           onClose={() => setPanel(null)}
         />
       )}

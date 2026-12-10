@@ -10,6 +10,7 @@ import { Agent } from "agents";
 import { SqlDirectoryStore } from "./directory-store";
 import {
   type CounterAdmission,
+  SESSION_DRAFT_RULES,
   SESSION_RULES,
   SqlDiagnosticCounters
 } from "./diagnostics/counters";
@@ -65,6 +66,11 @@ export class SessionDirectory extends Agent<Env> {
   /** Counts one diagnostic against the session's daily limit. */
   admitDiagnostic(now: number): CounterAdmission {
     return this.counters.admit(SESSION_RULES, now);
+  }
+
+  /** Counts one AI draft (report or runbook) against the session's daily limit. */
+  admitDraft(now: number): CounterAdmission {
+    return this.counters.admit(SESSION_DRAFT_RULES, now);
   }
 
   /** Counts one chat message against the session's rate limits. */

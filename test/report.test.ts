@@ -203,43 +203,43 @@ describe("report builder", () => {
 });
 
 describe("stored reports", () => {
-  it("numbers versions, keeps the newest five, and adds a timeline event", () => {
+  it("numbers versions, keeps the newest five, and adds a timeline event", async () => {
     const { store } = setup();
     let now = NOW;
     for (let i = 1; i <= 7; i++) {
       now += DOCUMENT_LIMITS.minSecondsBetween;
-      expect(generateReport(store, now).version).toBe(i);
+      expect((await generateReport(store, now)).version).toBe(i);
     }
     expect(store.documentVersions("report")).toEqual([7, 6, 5, 4, 3]);
     expect(latestReport(store)?.version).toBe(7);
     expect(store.recentTimeline(1).at(-1)).toMatchObject({
       author: "user",
       kind: "report",
-      text: "Incident report generated (version 7)."
+      text: "Incident report generated (version 7, built by code only)."
     });
   });
 
-  it("refuses a second report within the minimum interval", () => {
+  it("refuses a second report within the minimum interval", async () => {
     const { store } = setup();
-    generateReport(store, NOW + 100);
-    expect(() =>
+    await generateReport(store, NOW + 100);
+    await expect(
       generateReport(store, NOW + 100 + DOCUMENT_LIMITS.minSecondsBetween - 1)
-    ).toThrow("too_soon");
+    ).rejects.toThrow("too_soon");
   });
 
-  it("refuses oversized documents and deletes reports with the incident", () => {
+  it("refuses oversized documents and deletes reports with the incident", async () => {
     const { store } = setup();
     expect(() =>
       store.addDocument("report", "x".repeat(DOCUMENT_LIMITS.maxChars + 1), NOW)
     ).toThrow("document_too_large");
-    generateReport(store, NOW + 100);
+    await generateReport(store, NOW + 100);
     store.wipe();
     expect(store.latestDocument("report")).toBeNull();
   });
 
-  it("refuses when there is no incident", () => {
+  it("refuses when there is no incident", async () => {
     const store = new SqlIncidentStore(memorySql());
-    expect(() => generateReport(store, NOW)).toThrow("not_found");
+    await expect(generateReport(store, NOW)).rejects.toThrow("not_found");
   });
 });
 
@@ -261,12 +261,12 @@ describe("export", () => {
     );
   });
 
-  it("renders every section, with no raw Markdown from incident text", () => {
+  it("renders every section, with no raw Markdown from incident text", async () => {
     const { store, id } = setup();
     setFacts(store, { customerImpact: "![x](https://evil.test/a.png)" }, NOW);
     store.addEvidence(EVIDENCE);
     store.addFinding(finding("hypothesis", "Maybe [this](https://evil.test)."));
-    const report = generateReport(store, NOW + 100);
+    const report = await generateReport(store, NOW + 100);
     const md = reportToMarkdown(report);
     for (const heading of [
       "Summary",

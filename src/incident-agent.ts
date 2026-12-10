@@ -12,8 +12,8 @@ import {
 } from "agents";
 import { AIChatAgent, type OnChatMessageOptions } from "@cloudflare/ai-chat";
 import { createAI } from "agents/models/ai-sdk";
-import { convertToModelMessages } from "ai";
-import { admissionMessage, type BudgetLedger } from "./budget-gate";
+import { convertToModelMessages, wrapLanguageModel } from "ai";
+import { admissionMessage, budgetGate, type BudgetLedger } from "./budget-gate";
 import {
   confirmResolution,
   createIncident,
@@ -30,7 +30,13 @@ import { demoDnsTransport, publicDnsTransport } from "./diagnostics/dns";
 import { demoHttpTransport, publicHttpTransport } from "./diagnostics/http";
 import type { DiagnosticDeps } from "./diagnostics/tools";
 import { IncidentLifecycle } from "./incident-lifecycle";
-import { generateReport, latestReport } from "./incident-report";
+import {
+  DRAFT_NOTES,
+  type Drafter,
+  generateDocument,
+  latestDocument
+} from "./incident-report";
+import { requestDraft } from "./narrative";
 import { SqlIncidentStore, SqlMeta } from "./incident-store";
 import { MAX_CONTEXT_ENTRIES, MAX_PERSISTED_MESSAGES } from "./limits";
 import { resolveModel } from "./models";
@@ -277,13 +283,69 @@ export class IncidentAgent extends AIChatAgent<Env> {
   }
 
   /**
-   * Builds a report from the stored incident with code (no model call) and
-   * keeps it as the next version. The user's action, from the Report panel.
+   * AI drafting for reports and runbooks (D1 to D3, D8): the kill switch,
+   * then the session's daily draft limit, then one gated model call. Any
+   * refusal leaves a document built by code only.
+   */
+  private drafter(): Drafter {
+    const log = (event: Record<string, unknown>) =>
+      console.log(JSON.stringify(event));
+    return {
+      admit: async () => {
+        if (!allowsAI(this.mode))
+          return { ok: false, note: DRAFT_NOTES.paused };
+        const admitted = await (
+          await this.directory()
+        ).admitDraft(nowSeconds());
+        return admitted.ok
+          ? { ok: true }
+          : { ok: false, note: DRAFT_NOTES.limit };
+      },
+      draft: async (kind, input) => {
+        const profile = resolveModel(this.env.OPSPILOT_MODEL);
+        if (!profile)
+          return {
+            ok: false,
+            reason: "error",
+            message: "The assistant is not configured correctly."
+          };
+        const ai = createAI({ binding: this.env.AI });
+        const model = wrapLanguageModel({
+          model: ai(profile.id),
+          middleware: budgetGate({
+            ...this.ledgers(),
+            clock: nowSeconds,
+            log,
+            rates: profile
+          })
+        });
+        const result = await requestDraft(model, kind, input);
+        // Outcome only: never the draft's text.
+        log({
+          event: "document_draft",
+          kind,
+          ok: result.ok,
+          reason: result.ok ? null : result.reason
+        });
+        return result;
+      }
+    };
+  }
+
+  /**
+   * Builds a report from the stored incident with code, adds an AI-drafted
+   * narrative when allowed, and keeps it as the next version. The user's
+   * action, from the Report panel; the model has no tool for it (D2).
    */
   @callable()
   async generateReport() {
     this.requireActive();
-    const report = generateReport(this.store, nowSeconds());
+    const report = await generateDocument(
+      this.store,
+      "report",
+      nowSeconds(),
+      this.drafter()
+    );
     await this.incident.touch();
     return report;
   }
@@ -291,7 +353,27 @@ export class IncidentAgent extends AIChatAgent<Env> {
   @callable()
   getReport() {
     this.requireActive();
-    return latestReport(this.store);
+    return latestDocument(this.store, "report");
+  }
+
+  /** Same as generateReport, for a runbook (brief 12.11). */
+  @callable()
+  async generateRunbook() {
+    this.requireActive();
+    const runbook = await generateDocument(
+      this.store,
+      "runbook",
+      nowSeconds(),
+      this.drafter()
+    );
+    await this.incident.touch();
+    return runbook;
+  }
+
+  @callable()
+  getRunbook() {
+    this.requireActive();
+    return latestDocument(this.store, "runbook");
   }
 
   /**

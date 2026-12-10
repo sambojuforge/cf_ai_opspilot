@@ -72,4 +72,4 @@ User input, model output and network results are all untrusted. The model can ca
 
 ## Not built yet
 
-The AI-written report narrative and runbook (Phase 4 commits 3 and 4, after the Phase 3 evaluation passes); runbook editing (after submission); structured logging and further hardening (Phase 5); production release (Phase 6). The demo-target Worker is local only; how it would run in production is decided before release.
+Runbook editing and a review mark (after submission); structured logging and further hardening (Phase 5); production release (Phase 6). The demo-target Worker is local only; how it would run in production is decided before release.

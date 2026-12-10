@@ -35,6 +35,6 @@ The project applies reliability practices to an investigation tool and to the to
 | Item                                                  | Status                                                                        |
 | ----------------------------------------------------- | ----------------------------------------------------------------------------- |
 | Phase 3 live evaluation with diagnostics (21 cases)   | Passed 2026-12-10 (original set after a targeted rerun); see MODEL-EVALUATION |
-| AI-written report narrative and runbook               | Phase 4 commits 3 and 4, after the evaluation passes                          |
+| AI-written report narrative and runbook               | Built (ADR-022); the `knowledge` evaluation and Scenario G are pending        |
 | Production deployment at `[REDACTED — PRODUCTION URL]`       | Phase 6, only with the owner's approval                                       |
 | Runbook editing, a guided demo, Workflows, AI Gateway | After submission (Phase 7 or later)                                           |

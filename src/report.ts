@@ -27,7 +27,24 @@ import {
 } from "./incident-view";
 
 export const REPORT_SCHEMA = "opspilot.incident-report";
-export const REPORT_SCHEMA_VERSION = 1;
+export const REPORT_SCHEMA_VERSION = 2;
+
+/**
+ * The AI-drafted part of a document and what the guard removed. Stored
+ * with every report from schema version 2 on.
+ */
+export interface NarrativeInfo {
+  /** included: an AI draft passed the guard; unavailable: built by code only. */
+  status: "included" | "unavailable";
+  /** Why there is no draft, in plain language; null when included. */
+  note: string | null;
+  /** Lines the document guard dropped, by field and reason. */
+  removed: { field: string; reason: string }[];
+}
+
+/** Label on every AI-assisted part (brief 12.11). */
+export const AI_DRAFT_LABEL =
+  "AI-assisted draft, checked by code. Requires engineering review before use.";
 
 /** Most rows of each list a report holds, newest kept; the rest are counted. */
 export const REPORT_LIMITS = {
@@ -81,12 +98,16 @@ export interface ReportTimelineEntry {
 
 export interface IncidentReport {
   schema: typeof REPORT_SCHEMA;
-  schemaVersion: typeof REPORT_SCHEMA_VERSION;
+  /** 1: built by code only (before Phase 4 commit 3); 2: with narrative. */
+  schemaVersion: 1 | typeof REPORT_SCHEMA_VERSION;
   /** Assigned when stored: 1, 2, ... per incident. */
   version: number;
   generatedAt: string;
-  /** "code" until the AI-drafted narrative exists (Phase 4 commit 3). */
-  generatedBy: "code";
+  /** "code+ai" when an AI-drafted narrative passed the document guard. */
+  generatedBy: "code" | "code+ai";
+  /** The AI-drafted summary; null when none was included. */
+  aiSummary?: string | null;
+  narrative?: NarrativeInfo;
   incident: {
     id: string;
     title: string;
@@ -173,7 +194,7 @@ const QUESTIONS: [FactField, string][] = [
  */
 function limitations(input: ReportInput, kinds: Set<EvidenceKindLabel>) {
   const list = [
-    "Built by code from the incident's stored record. No AI-written text is included in this version.",
+    "Built by code from the incident's stored record. Any AI-written text is labelled as an AI-assisted draft and was checked by code; it can still be wrong.",
     "Diagnostics show one check from one location at one time. They do not show other regions, paths or what users saw in a browser.",
     "Findings and hypotheses were recorded during the conversation; a hypothesis is a possible cause, not a confirmed one."
   ];
@@ -230,6 +251,8 @@ export function buildIncidentReport(input: ReportInput): IncidentReport {
     version: input.version,
     generatedAt: new Date(input.now).toISOString(),
     generatedBy: "code",
+    aiSummary: null,
+    narrative: { status: "unavailable", note: null, removed: [] },
     incident: {
       id: incident.id,
       title: incident.title,

@@ -22,7 +22,7 @@ It is an independent portfolio project for a Cloudflare engineering assignment. 
 - Tests with a mocked model, so CI never calls Workers AI.
 - CI on every push: format, lint, typecheck, tests, build, dependency audit and a Gitleaks secret scan of the full history.
 
-Still to come: a short AI-written report narrative and a runbook (Phase 4), and release preparation.
+Reports and runbooks are built by code from the stored incident; when AI is available, a short narrative and runbook steps are added as an AI-assisted draft that code checks line by line (commands limited to read-only checks such as `dig` and `curl -I`). Still to come: the `knowledge` evaluation run, Scenario G in the browser, and release preparation.
 
 ## Tech stack
 

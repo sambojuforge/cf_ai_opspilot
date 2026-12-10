@@ -7,12 +7,16 @@
  * synchronous step, so two requests can never both pass a limit only one of
  * them should pass.
  */
-import { DIAGNOSTIC_LIMITS } from "../limits";
+import { DIAGNOSTIC_LIMITS, DOCUMENT_LIMITS } from "../limits";
 import { utcDay } from "../usage";
 
 type Row = Record<string, SqlStorageValue>;
 
-export type CounterScope = "global" | "portfolio_http" | "session";
+export type CounterScope =
+  | "global"
+  | "portfolio_http"
+  | "session"
+  | "session_ai_draft";
 
 /** A limit on events in one scope, per rolling window or per UTC day. */
 export interface CounterRule {
@@ -156,6 +160,15 @@ export const SESSION_RULES: CounterRule[] = [
   {
     scope: "session",
     limit: DIAGNOSTIC_LIMITS.sessionPerDay,
+    window: "utc_day"
+  }
+];
+
+/** AI drafts of reports and runbooks per session per UTC day (Phase 4, D8). */
+export const SESSION_DRAFT_RULES: CounterRule[] = [
+  {
+    scope: "session_ai_draft",
+    limit: DOCUMENT_LIMITS.aiDraftsPerSessionPerDay,
     window: "utc_day"
   }
 ];

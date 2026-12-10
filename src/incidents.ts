@@ -87,7 +87,8 @@ export interface TimelineEntry {
     | "diagnostic_rejected"
     | "facts"
     | "severity"
-    | "report";
+    | "report"
+    | "runbook";
   text: string;
   /** The evidence row this event belongs to, when there is one. */
   evidenceId?: string | null;
@@ -264,7 +265,7 @@ export interface IncidentStore {
   latestDocument(kind: DocumentKind): StoredDocument | null;
 }
 
-export type DocumentKind = "report";
+export type DocumentKind = "report" | "runbook";
 
 export interface StoredDocument {
   kind: DocumentKind;

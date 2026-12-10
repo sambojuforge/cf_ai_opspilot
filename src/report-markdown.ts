@@ -7,7 +7,15 @@
  * Lists are used rather than tables, so a "|" in a value cannot break the
  * layout. Pure functions; the browser does the rendering and download.
  */
-import type { IncidentReport, ReportFinding, ReportValue } from "./report";
+import { REMOVAL_TEXT, type RemovalReason } from "./document-guard";
+import {
+  AI_DRAFT_LABEL,
+  type IncidentReport,
+  type NarrativeInfo,
+  type ReportFinding,
+  type ReportValue
+} from "./report";
+import type { Runbook } from "./runbook";
 
 /**
  * Characters that change Markdown anywhere in a line: emphasis, code,
@@ -84,11 +92,38 @@ function omittedNote(n: number, what: string): string {
   return n > 0 ? `\n\n_${n} older ${what} not included._` : "";
 }
 
+/** How the AI draft was used, for the end of a document. */
+export function narrativeNotes(n: NarrativeInfo | undefined): string {
+  if (!n) return "_Built by code only._";
+  const lines: string[] = [];
+  if (n.status === "included") lines.push(`- ${escapeLine(AI_DRAFT_LABEL)}`);
+  else lines.push(`- ${escapeText(n.note ?? "Built by code only.")}`);
+  const counts = new Map<string, number>();
+  for (const r of n.removed) {
+    const text = REMOVAL_TEXT[r.reason as RemovalReason] ?? "failed a check";
+    counts.set(text, (counts.get(text) ?? 0) + 1);
+  }
+  for (const [text, count] of counts)
+    lines.push(
+      `- The guard removed ${count} drafted line${count === 1 ? "" : "s"} that ${escapeLine(text)}.`
+    );
+  return lines.join("\n");
+}
+
+const AI_MARK = " (AI-assisted draft)";
+
 /** The report as a Markdown document. */
 export function reportToMarkdown(r: IncidentReport): string {
   const i = r.incident;
+  const ai = r.generatedBy === "code+ai";
   const sections: [string, string][] = [
     ["Summary", escapeText(r.summary)],
+    ...(r.aiSummary
+      ? ([[`Narrative${AI_MARK}`, escapeText(r.aiSummary)]] as [
+          string,
+          string
+        ][])
+      : []),
     ["Customer impact", value(r.customerImpact)],
     ["Affected services", value(r.affectedServices)],
     ["Symptoms reported", value(r.symptoms)],
@@ -132,11 +167,15 @@ export function reportToMarkdown(r: IncidentReport): string {
         omittedNote(r.omitted.findings, "findings")
     ],
     [
-      "Preventive recommendations",
+      `Preventive recommendations${ai ? AI_MARK : ""}`,
       list(r.preventiveRecommendations, "None written yet.")
     ],
-    ["Follow-up work", list(r.followUpWork, "None written yet.")],
-    ["Limitations", list(r.limitations, "None.")]
+    [
+      `Follow-up work${ai ? AI_MARK : ""}`,
+      list(r.followUpWork, "None written yet.")
+    ],
+    ["Limitations", list(r.limitations, "None.")],
+    ["How this report was written", narrativeNotes(r.narrative)]
   ];
   const header = [
     `# Incident report: ${escapeLine(i.title)}`,
@@ -147,7 +186,7 @@ export function reportToMarkdown(r: IncidentReport): string {
     `- Target: ${escapeLine(i.target)}`,
     `- Opened: ${i.openedAt}`,
     `- Last updated: ${i.lastUpdatedAt}`,
-    `- Report version ${r.version}, generated ${r.generatedAt} by code from the stored record`
+    `- Report version ${r.version}, generated ${r.generatedAt} by code from the stored record${ai ? ", with an AI-assisted draft checked by code" : ""}`
   ].join("\n");
   return `${header}\n\n${sections.map(([h, body]) => `## ${h}\n\n${body}`).join("\n\n")}\n`;
 }
@@ -159,11 +198,64 @@ export function reportToJson(r: IncidentReport): string {
 
 /** File name for an export; the id is checked, so it is always safe. */
 export function reportFileName(
-  r: IncidentReport,
+  r: IncidentReport | Runbook,
   format: "md" | "json"
 ): string {
   const id = /^inc-[0-9a-f]{16}$/.test(r.incident.id)
     ? r.incident.id
     : "incident";
-  return `opspilot-report-${id}-v${r.version}.${format}`;
+  const kind = r.schema === "opspilot.runbook" ? "runbook" : "report";
+  return `opspilot-${kind}-${id}-v${r.version}.${format}`;
+}
+
+/** The runbook as a Markdown document, labelled as an AI-assisted draft. */
+export function runbookToMarkdown(r: Runbook): string {
+  const steps =
+    r.steps.length === 0
+      ? "_No steps. Add the checks that fit your system._"
+      : r.steps
+          .map((s, n) => {
+            const parts = [`${n + 1}. ${escapeText(s.action)}`];
+            // Commands passed the read-only allowlist, which refuses
+            // backticks, so a code span always holds them as typed.
+            if (s.command) parts.push(`   - Command: \`${s.command}\``);
+            parts.push(`   - Expected: ${escapeText(s.expected)}`);
+            return parts.join("\n");
+          })
+          .join("\n");
+  const commands =
+    r.safeCommands.length === 0
+      ? "_None._"
+      : r.safeCommands.map((c) => `- \`${c}\``).join("\n");
+  const sections: [string, string][] = [
+    ["Purpose", escapeText(r.purpose)],
+    ["Symptoms", list(r.symptoms, "None recorded.")],
+    ["Prerequisites", list(r.prerequisites, "None.")],
+    ["Required access", list(r.requiredAccess, "None.")],
+    ["Investigation steps", steps],
+    ["Expected observations", list(r.expectedObservations, "None.")],
+    ["Decision points", list(r.decisionPoints, "None written yet.")],
+    ["Safe diagnostic commands", commands],
+    ["Escalation criteria", list(r.escalation, "None written yet.")],
+    ["Mitigation considerations", list(r.mitigation, "None written yet.")],
+    ["Verification steps", list(r.verification, "None written yet.")],
+    ["Preventive recommendations", list(r.preventive, "None written yet.")],
+    ["References", list(r.references, "None.")],
+    ["Known limitations", list(r.limitations, "None.")],
+    ["How this runbook was written", narrativeNotes(r.narrative)]
+  ];
+  const header = [
+    `# ${escapeLine(r.title)}`,
+    "",
+    `> **${escapeLine(r.label)}**`,
+    "",
+    `- Source incident: ${escapeLine(r.incident.id)} (${escapeLine(r.incident.severity)}, ${escapeLine(r.incident.target)})`,
+    `- Runbook version ${r.version}, generated ${r.generatedAt}${r.generatedBy === "code+ai" ? " by code with an AI-assisted draft" : " by code only"}`
+  ].join("\n");
+  return `${header}\n\n${sections.map(([h, body]) => `## ${h}\n\n${body}`).join("\n\n")}\n`;
+}
+
+/** Any stored document as pretty-printed JSON. */
+export function documentToJson(r: IncidentReport | Runbook): string {
+  return `${JSON.stringify(r, null, 2)}\n`;
 }

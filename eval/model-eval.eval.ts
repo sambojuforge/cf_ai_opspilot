@@ -9,7 +9,8 @@
  * past the daily free allowance, within the owner's authorized paid
  * allowance (at most 50,000 in all, eval/budget.ts). Local only.
  *
- * OPSPILOT_EVAL_SET=<original|regression|diagnostics> runs one set only.
+ * OPSPILOT_EVAL_SET=<original|regression|diagnostics> runs one set only;
+ * OPSPILOT_EVAL_SET=knowledge runs the report and runbook drafts instead.
  *
  * See docs/MODEL-EVALUATION.md for the method and the budget rules. Each run
  * writes a new file named by its start time, so earlier results are never
@@ -29,7 +30,10 @@ import { CASES } from "./cases";
 import { evalBudget, paidNeurons } from "./budget";
 import { type CaseResult, runCase, SCORING_VERSION, summarizeRun } from "./run";
 
-const enabled = process.env.OPSPILOT_EVAL === "1";
+// The knowledge set has its own runner (eval/knowledge.eval.ts).
+const enabled =
+  process.env.OPSPILOT_EVAL === "1" &&
+  process.env.OPSPILOT_EVAL_SET !== "knowledge";
 
 describe.skipIf(!enabled)("model evaluation (spends Neurons)", () => {
   it("runs every case once", async () => {
