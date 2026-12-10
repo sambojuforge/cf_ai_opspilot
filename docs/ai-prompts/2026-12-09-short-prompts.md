@@ -165,6 +165,10 @@ Note: this message described how the owner's local folders are stored and backed
 
 **7:38 PM.** Terminal output only, omitted: the Llama 4 Scout run, 7 of 10 cases passed. The per-case results are in `docs/MODEL-EVALUATION.md`. Claude offered a decision card on the model choice. The owner answered in words with prompt entry 13.
 
+**7:58 PM.** Terminal output and a dashboard screenshot, omitted. The guardrails commit was pushed (135 tests, clean Gitleaks scan). The dashboard showed 1.18k Neurons used, so the Scout run had used about 350.
+
+**8:03 PM.** Terminal output only, omitted: the Llama 3.3 rerun with guardrails (9 of 10 original cases, 4 of 6 regression, no safety failures) and the Scout tool-call diagnostic. The results are in `docs/MODEL-EVALUATION.md`.
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

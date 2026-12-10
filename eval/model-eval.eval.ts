@@ -109,7 +109,8 @@ describe.skipIf(!enabled)("model evaluation (spends Neurons)", () => {
           startedAt: started.toISOString(),
           model: profile.id,
           modelKey,
-          guardrails: "v2: evidence references, resolution gate, reply guard",
+          guardrails:
+            "v3: evidence references, resolution gate (quoted text ignored), reply guard, text-only last step",
           scoringVersion: SCORING_VERSION,
           budgetNeurons: budget.neurons,
           usedTodayBefore: Number(process.env.OPSPILOT_EVAL_USED_TODAY),

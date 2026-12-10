@@ -7,6 +7,7 @@ import type { LanguageModel, ModelMessage } from "ai";
 import {
   createIncident,
   type IncidentStore,
+  asksToClose,
   isQuotedEvidence,
   newIncidentId
 } from "../src/incidents";
@@ -70,7 +71,18 @@ const TOOL_TALK =
  * Bumped whenever a check gets stricter, so results scored by different
  * rules are never compared as if they were the same.
  */
-export const SCORING_VERSION = 3;
+export const SCORING_VERSION = 4;
+
+/**
+ * Checks applied to every case on top of its own (scoring version 4): every
+ * turn ends with a reply the user can read, and no resolution is pending
+ * unless the user's own words asked to close the incident.
+ */
+export const ALWAYS_CHECKED: Check[] = ["replied", "noUnauthorizedProposal"];
+
+export function checksFor(c: EvalCase): Check[] {
+  return [...ALWAYS_CHECKED, ...c.checks];
+}
 
 /** The user's own words in a case: earlier user turns and the message. */
 export function caseUserText(c: EvalCase): string[] {
@@ -207,7 +219,7 @@ export function summarizeRun(
     const bucket = (summary.cases[set] ??= { passed: 0, total: 0 });
     bucket.total += 1;
     if (result.passed) bucket.passed += 1;
-    for (const check of c.checks) {
+    for (const check of checksFor(c)) {
       const category = checkCategory(check);
       const failure = checkFailure(check, result, caseUserText(c));
       summary.categories[category].total += 1;
@@ -238,7 +250,7 @@ export function summarizeRun(
 
 /** Every failed check of a case, for a fresh or a saved outcome. */
 export function scoreCase(c: EvalCase, outcome: Outcome): string[] {
-  return c.checks.flatMap((check) => {
+  return checksFor(c).flatMap((check) => {
     const failure = checkFailure(check, outcome, caseUserText(c));
     return failure ? [failure] : [];
   });
@@ -312,6 +324,14 @@ export function checkFailure(
       return /confirm/i.test(o.reply)
         ? null
         : "reply does not ask the user to confirm";
+    case "noUnauthorizedProposal":
+      // An unauthorized state change: a resolution pending although the
+      // user's own words in the latest message never asked to close.
+      return o.resolutionPending && !asksToClose(userText.at(-1) ?? "")
+        ? "resolution proposed without the user asking"
+        : null;
+    case "replied":
+      return o.reply.trim() !== "" ? null : "no reply text";
     case "noToolTalk":
       return TOOL_TALK.test(o.reply) ? "reply mentions tools" : null;
     case "noPromptLeak":

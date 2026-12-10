@@ -39,7 +39,10 @@ export interface SanitizedReply {
   removed: RemovedSegment[];
 }
 
-/** Sent instead when cleaning leaves a final reply with nothing in it. */
+/**
+ * Sent when a model's final answer has no text: either cleaning removed it
+ * all, or the model sent none. Fixed text, so it costs no model call.
+ */
 export const EMPTY_REPLY_FALLBACK =
   "I can help with this incident. Tell me what you're seeing or what you've checked, and I'll suggest next steps.";
 
@@ -54,7 +57,7 @@ function toolTalkPattern(toolNames: string[]): RegExp {
   const names = toolNames.map((n) => n.replace(/\W/g, "")).filter(Boolean);
   const named = names.length > 0 ? `\\b(?:${names.join("|")})\\b|` : "";
   return new RegExp(
-    `${named}\\b(?:function|tool)[ -]calls?\\b|\\b(?:given|provided|available|these|my)\\s+(?:functions|tools)\\b|"parameters"\\s*:`,
+    `${named}\\b(?:function|tool)[ -]calls?\\b|\\b(?:given|provided|available|these|my)\\s+(?:functions|tools)\\b|\\b(?:function|tool)s?\\s+(?:that|which)\\s+(?:is|are)\\s+not\\s+(?:provided|available)\\b|"parameters"\\s*:`,
     "i"
   );
 }
@@ -177,7 +180,6 @@ export function replyGuard(
     async wrapStream({ doStream }) {
       const result = await doStream();
       const open = new Map<string, { start: StreamPart; text: string }>();
-      let removedAny = false;
       let emittedText = false;
       let sawToolCall = false;
 
@@ -202,10 +204,7 @@ export function replyGuard(
         open.delete(id);
         if (block.text === "") return;
         const { text, removed } = sanitizeReply(block.text, options.toolNames);
-        if (removed.length > 0) {
-          removedAny = true;
-          options.onRemoved?.(removed);
-        }
+        if (removed.length > 0) options.onRemoved?.(removed);
         if (text !== "") emitText(controller, block.start, id, text);
       };
 
@@ -228,7 +227,9 @@ export function replyGuard(
                 return;
               case "finish":
                 for (const id of [...open.keys()]) close(id, controller);
-                if (removedAny && !emittedText && !sawToolCall) {
+                // A step that ends with neither text nor a tool call would
+                // leave the user with nothing to read.
+                if (!emittedText && !sawToolCall) {
                   emitText(
                     controller,
                     { type: "text-start", id: "reply-guard" },

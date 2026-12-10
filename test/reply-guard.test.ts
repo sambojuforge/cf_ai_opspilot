@@ -49,6 +49,14 @@ describe("sanitizeReply (replies seen in the evaluation)", () => {
     expect(out).toBe("");
   });
 
+  it("removes a claim about missing functions (Llama 3.3, rerun)", () => {
+    expect(
+      clean(
+        "I am not able to execute this task as it requires a creative writing function that is not provided."
+      ).text
+    ).toBe("");
+  });
+
   it("removes model control tags", () => {
     expect(clean("<|python_tag|>Check DNS.").text).toBe("Check DNS.");
   });
@@ -123,6 +131,20 @@ describe("replyGuard middleware", () => {
     ]);
     const result = streamText({ model, prompt: "poem" });
     expect(await result.text).toBe(EMPTY_REPLY_FALLBACK);
+  });
+
+  it("sends the fallback when the model's final answer is empty", async () => {
+    const { model } = guarded([stream([], "stop")]);
+    const result = streamText({ model, prompt: "hi" });
+    expect(await result.text).toBe(EMPTY_REPLY_FALLBACK);
+  });
+
+  it("adds no fallback to a step that only calls a tool", async () => {
+    const { model } = guarded([
+      stream([call("recordFinding", { summary: "x" })], "tool-calls")
+    ]);
+    const result = streamText({ model, prompt: "hi" });
+    expect(await result.text).toBe("");
   });
 
   it("passes clean text through unchanged", async () => {

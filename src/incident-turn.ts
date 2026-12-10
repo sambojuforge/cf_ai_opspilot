@@ -107,6 +107,13 @@ export function incidentTurn(options: TurnOptions) {
     ),
     ...modelCallSettings,
     stopWhen: stepCountIs(MAX_STEPS),
+    // The last allowed step gets no tools at all, so every turn ends with a
+    // text reply instead of stopping silently after a tool call. If the
+    // model still sends no text, the reply guard sends a fixed fallback.
+    prepareStep: ({ stepNumber }) =>
+      stepNumber >= MAX_STEPS - 1
+        ? { toolChoice: "none" as const, activeTools: [] }
+        : {},
     abortSignal: options.abortSignal,
     onFinish: async () => {
       await options.onFinish?.();

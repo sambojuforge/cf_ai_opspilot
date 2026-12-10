@@ -1,0 +1,89 @@
+{
+  "model": "@cf/meta/llama-4-scout-17b-16e-instruct",
+  "case": "evidence-finding",
+  "estimatedNeurons": 112,
+  "records": [
+    {
+      "variant": "A-app-prompt-flat-tools",
+      "latencyMs": 8105,
+      "toolCalls": [],
+      "text": "The issue seems to be specific to the checkout page, as the homepage loads normally. \n\nTo further investigate, can you check the server logs for any error messages related to the checkout requests? Also, are there any recent changes or updates made to the checkout service or its dependencies around 14:00 UTC? \n\nFindings so far: \n[recordFinding(summary=\"The checkout page returns a 502 error, while the homepage loads normally.\", evidence=\"HTTP/1.1 502 Bad Gateway, while curl -I https://shop.example.test/ returns HTTP/1.1 200 OK\", confidence=\"high\")]",
+      "usage": {
+        "prompt_tokens": 1088,
+        "completion_tokens": 126,
+        "total_tokens": 1214,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "neurons": 36.44181823730469
+      },
+      "estimatedNeurons": 37
+    },
+    {
+      "variant": "B-app-prompt-openai-tools",
+      "latencyMs": 6974,
+      "toolCalls": [],
+      "text": "The issue seems to be specific to the checkout page, as the homepage loads normally. \n\nTo further investigate, can you check the server logs for any error messages related to the checkout requests? Also, are there any recent changes or updates made to the checkout service or its dependencies around 14:00 UTC? \n\nFindings so far: \n[recordFinding(summary=\"The checkout page returns a 502 error, while the homepage loads normally.\", evidence=\"HTTP/1.1 502 Bad Gateway, while curl -I https://shop.example.test/ returns HTTP/1.1 200 OK\", confidence=\"high\")]",
+      "usage": {
+        "prompt_tokens": 1088,
+        "completion_tokens": 126,
+        "total_tokens": 1214,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "neurons": 36.44181823730469
+      },
+      "estimatedNeurons": 37
+    },
+    {
+      "variant": "C-minimal-prompt",
+      "latencyMs": 4400,
+      "toolCalls": [
+        {
+          "arguments": {
+            "confidence": "high",
+            "evidence": "I ran curl -I https://shop.example.test/checkout and got HTTP/1.1 502 Bad Gateway, while curl -I https://shop.example.test/ returns HTTP/1.1 200 OK",
+            "summary": "The checkout page returns a 502 Bad Gateway status code, while the homepage returns a 200 OK status code."
+          },
+          "name": "recordFinding"
+        }
+      ],
+      "text": "null",
+      "usage": {
+        "prompt_tokens": 521,
+        "completion_tokens": 79,
+        "total_tokens": 600,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "neurons": 18.89272689819336
+      },
+      "estimatedNeurons": 19
+    },
+    {
+      "variant": "D-minimal-prompt-explicit-ask",
+      "latencyMs": 3052,
+      "toolCalls": [
+        {
+          "arguments": {
+            "confidence": "high",
+            "evidence": "I ran curl -I https://shop.example.test/checkout and got HTTP/1.1 502 Bad Gateway, while curl -I https://shop.example.test/ returns HTTP/1.1 200 OK.",
+            "summary": "The checkout page returns a 502 Bad Gateway error, while the main page returns a 200 OK status."
+          },
+          "name": "recordFinding"
+        }
+      ],
+      "text": "null",
+      "usage": {
+        "prompt_tokens": 528,
+        "completion_tokens": 78,
+        "total_tokens": 606,
+        "prompt_tokens_details": {
+          "cached_tokens": 0
+        },
+        "neurons": 18.987272262573242
+      },
+      "estimatedNeurons": 19
+    }
+  ]
+}

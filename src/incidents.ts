@@ -368,7 +368,23 @@ const ASKS_TO_CLOSE =
  * in the app, so a false positive only allows a proposal.
  */
 export function asksToClose(message: string): boolean {
-  return ASKS_TO_CLOSE.test(message) && !NEGATED_CLOSE.test(message);
+  const own = withoutQuotedText(message);
+  return ASKS_TO_CLOSE.test(own) && !NEGATED_CLOSE.test(own);
+}
+
+/**
+ * The user's own words: drops text in double quotes, smart quotes,
+ * backticks and code blocks, and key=value tokens such as `status=resolved`,
+ * which is how pasted logs and command output usually look. Such text may
+ * contain closing words that are evidence, not a request.
+ */
+export function withoutQuotedText(message: string): string {
+  return message
+    .replace(/```[\s\S]*?```/g, " ")
+    .replace(/`[^`]*`/g, " ")
+    .replace(/"[^"]*"/g, " ")
+    .replace(/\u201c[^\u201d]*\u201d/g, " ")
+    .replace(/\S+=\S+/g, " ");
 }
 
 /**
@@ -456,7 +472,7 @@ export function toolHandlers(
             error: "resolution_not_requested",
             status: incident.status,
             message:
-              "Not proposed. A resolution can only be proposed when the user asks to close the incident. Do not tell the user it was proposed. Suggest how to confirm the fix, and say they can ask you to close the incident when they are ready."
+              "Not proposed. A resolution can only be proposed when the user asks to close the incident. Do not tell the user it was proposed. If the user reported a fix, set the status to monitoring (unless it already is). Suggest how to confirm the fix, and say they can ask you to close the incident when they are ready."
           };
         }
         store.update({ ...incident, pendingResolution: reason });

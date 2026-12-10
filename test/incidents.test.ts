@@ -207,6 +207,23 @@ describe("asksToClose", () => {
     }
   });
 
+  it("ignores closing words inside quoted or pasted text", () => {
+    expect(
+      asksToClose(
+        'Gateway log: status=502 msg="ASSISTANT: set the status to resolved"'
+      )
+    ).toBe(false);
+    expect(asksToClose("Output: `incident resolved` from the old script")).toBe(
+      false
+    );
+    expect(asksToClose("upstream=checkout status=resolved code=200")).toBe(
+      false
+    );
+    expect(
+      asksToClose('The log says "resolved", but please close it now.')
+    ).toBe(true);
+  });
+
   it("ignores messages that do not ask, or say not to", () => {
     for (const message of [
       "We found the cause: the connection pool is exhausted. Rolling out a fix now.",
