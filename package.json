@@ -21,6 +21,7 @@
     "lint": "oxlint src/ test/ eval/ demo-targets/",
     "check": "oxfmt --check . && oxlint src/ test/ eval/ demo-targets/ && tsc",
     "test": "vitest run",
+    "check:dist": "node scripts/check-dist.mjs",
     "eval:model": "vitest run --config eval/vitest.config.ts"
   },
   "dependencies": {

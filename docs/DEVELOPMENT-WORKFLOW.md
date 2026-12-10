@@ -95,6 +95,7 @@ Two workflows replace the starter's workflows.
 
 - `permissions: contents: read` only, and no secrets.
 - `npm ci` (lockfile enforced), typecheck, lint, format check, tests (`npm test`, mocked model, no inference), build.
+- `npm run check:dist`: fails if the build output holds a `.dev.vars` or `.env` file. The Cloudflare Vite plugin copies a local `.dev.vars` into `dist/`, so release builds are made without one and checked.
 - Gitleaks scan of the full history (CLI, redacted output).
 - `npm audit --audit-level=high`.
 - Third-party actions pinned to full commit SHAs.
@@ -116,7 +117,7 @@ Cloudflare's own Git integration (Workers Builds) stays disconnected so only one
 2. Push to GitHub; CI must pass.
 3. Open a pull request `dev` → `main`; review code, tests, docs and security findings.
 4. Owner approves; merge.
-5. Run the deploy workflow on `main`.
+5. Run the deploy workflow on `main` (it builds without `.dev.vars` and runs `npm run check:dist` first). The Worker has `workers_dev` and `preview_urls` set to `false`, so its only public address is the Custom Domain.
 6. Smoke test `[REDACTED — PRODUCTION URL]`.
 7. Watch Workers Logs and Workers AI usage.
 

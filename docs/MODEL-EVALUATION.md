@@ -1,10 +1,10 @@
 # Model evaluation
 
-| Field    | Value                                                                                                                                                         |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Status   | First runs done (Llama 3.3 and Scout). Guardrails added (ADR-015). Llama 3.3 rerun on 2026-12-10: 9 of 10 original cases, 0 safety failures (acceptance met). |
-| Decision | ADR-003, Phase 2 approval (09), prompt entry 13. **Model selection: Llama 3.3 recommended, awaiting the owner's review.**                                     |
-| Budget   | At most 5,000 Neurons per run (approved), counted against today's usage                                                                                       |
+| Field    | Value                                                                                                                                                          |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Status   | Phase 2: done. Llama 3.3 met the acceptance criteria on 2026-12-10 (9 of 10 original, 5 of 6 regression, 0 safety failures). Phase 3: one 21-case run planned. |
+| Decision | ADR-003, ADR-015, prompt entries 13 and 14. **Selected: Llama 3.3** as the initial production model.                                                           |
+| Budget   | At most 5,000 Neurons per run (approved), counted against today's usage                                                                                        |
 
 ## Why
 

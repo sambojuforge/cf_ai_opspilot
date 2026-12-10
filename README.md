@@ -52,6 +52,9 @@ There is intentionally no deploy script. Production deploys run only from `main`
 
 ## Documentation
 
+- [Cloudflare assignment mapping](CLOUDFLARE-ASSIGNMENT.md): each assignment requirement, how it is met, and where in the code.
+- [Demo scenarios](docs/DEMO-SCENARIOS.md): synthetic scenarios A to G to try locally.
+- [Operations](docs/OPERATIONS.md): what to watch, limits users can hit, common failures, rollback.
 - [Development workflow](docs/DEVELOPMENT-WORKFLOW.md): branches, local-only development, CI, release process.
 - [Architecture](docs/ARCHITECTURE.md): components, a chat turn, where state lives, Free-plan fit.
 - [Design decisions](docs/DESIGN-DECISIONS.md): architecture decision records.

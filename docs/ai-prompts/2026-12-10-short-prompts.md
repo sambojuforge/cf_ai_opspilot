@@ -33,6 +33,22 @@ This log records the owner's shorter conversational prompts from the day, copied
 
 Claude offered three options: no-cost work now (Phase 3 wrap-up and a Phase 4 plan) with the evaluation after the reset, a lower minimum for a single-set evaluation tonight, or stopping for the night. The owner chose the first option in a longer message, recorded as prompt entry 17.
 
+**1:19 AM.** Context: Claude had asked the owner to try the new Status and facts and Report panels. Screenshot omitted (the create-incident form, before any incident existed).
+
+> I do not see any Status and facts or Report
+
+Claude explained that the panels are in an open incident's header.
+
+**1:24 AM.** Screenshots omitted (the panels working, a report, the downloaded file).
+
+> changed sev3 to sev2, download the md file
+
+The report's Markdown escaping was too aggressive; Claude relaxed it to characters that can change Markdown.
+
+**1:31 AM.** Context: Claude asked whether to continue with release preparation and the submission docs or stop for the night.
+
+> continue
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.
