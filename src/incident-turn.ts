@@ -23,6 +23,12 @@ import {
   type TurnContext
 } from "./incidents";
 import { replyGuard, type RemovedSegment } from "./reply-guard";
+import { TurnBudget } from "./diagnostics/budget";
+import {
+  type DiagnosticDeps,
+  diagnosticHandlers,
+  diagnosticTools
+} from "./diagnostics/tools";
 import { MAX_STEPS } from "./limits";
 import { modelCallSettings, systemPrompt } from "./model-request";
 
@@ -35,6 +41,8 @@ type BaseModel = Parameters<typeof wrapLanguageModel>[0]["model"];
 export const GUARDED_TOOL_NAMES = [
   "recordFinding",
   "updateIncidentStatus",
+  "lookupDns",
+  "checkHttpEndpoint",
   "getIncidentContext"
 ];
 
@@ -91,20 +99,41 @@ export interface TurnOptions {
   messages: ModelMessage[];
   turn: TurnContext;
   clock: () => number;
+  /**
+   * Network diagnostics: transports, limits and the request origin, supplied
+   * by the app. Without them the turn has no diagnostic tools.
+   */
+  diagnostics?: Omit<DiagnosticDeps, "store" | "clock" | "budget">;
   abortSignal?: AbortSignal;
   onFinish?: () => Promise<void> | void;
 }
 
 export function incidentTurn(options: TurnOptions) {
+  // A fresh budget for every turn: the model cannot carry one over or reset it.
+  const diagnostics = options.diagnostics
+    ? diagnosticTools(
+        diagnosticHandlers({
+          ...options.diagnostics,
+          store: options.store,
+          clock: options.clock,
+          budget: new TurnBudget()
+        })
+      )
+    : {};
   return streamText({
     model: options.model,
-    system: systemPrompt(incidentSnapshot(options.store)),
+    system: systemPrompt(incidentSnapshot(options.store), {
+      diagnostics: options.diagnostics !== undefined
+    }),
     messages: options.messages,
     // Only server-defined tools. Tools a client sends are ignored.
-    tools: incidentTools(
-      toolHandlers(options.store, options.clock, options.turn),
-      options.store.get()?.status ?? null
-    ),
+    tools: {
+      ...incidentTools(
+        toolHandlers(options.store, options.clock, options.turn),
+        options.store.get()?.status ?? null
+      ),
+      ...diagnostics
+    },
     ...modelCallSettings,
     stopWhen: stepCountIs(MAX_STEPS),
     // The last allowed step gets no tools at all, so every turn ends with a

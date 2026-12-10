@@ -80,3 +80,40 @@ export const SESSION_DAILY_MESSAGES = 20;
 
 /** Shortest gap between two chat messages from one session, in seconds. */
 export const MIN_SECONDS_BETWEEN_MESSAGES = 3;
+
+/**
+ * Limits for the network diagnostic tools (Phase 3, prompt entry 15, ADR-016).
+ * Enforced in code before any request leaves the app, whichever model calls
+ * the tools.
+ */
+export const DIAGNOSTIC_LIMITS = {
+  /**
+   * External requests (DNS over HTTPS, HTTP checks, the demo Worker) one chat
+   * turn may make, counting every redirect hop. The Workers Free plan allows
+   * 50 external subrequests per invocation; model and Durable Object calls
+   * count against a separate limit of 1,000. The rest is headroom.
+   */
+  subrequestsPerTurn: 24,
+  dnsLookupsPerTurn: 3,
+  httpChecksPerTurn: 2,
+  /** Failed requests are never retried automatically. */
+  retries: 0,
+  dnsTimeoutMs: 3_000,
+  httpTimeoutMs: 5_000,
+  /** Most bytes read from a DNS over HTTPS response. */
+  maxDnsResponseBytes: 65_536,
+  maxDnsRecords: 20,
+  /** Longest record value kept, in characters. */
+  maxRecordChars: 255,
+  /** Diagnostics one session may run per UTC day, keyed by session id. */
+  sessionPerDay: 40,
+  /** Diagnostics all sessions together may run per UTC day. */
+  globalPerDay: 1_000,
+  /** HTTP requests to the owner's portfolio hosts, across all sessions. */
+  portfolioHttpPerHour: 10,
+  portfolioHttpPerDay: 50,
+  /** Portfolio results are reused for this long, labelled as cached. */
+  portfolioCacheSeconds: 300,
+  /** Longest diagnostic result (JSON characters) sent to the model. */
+  toolResultChars: 1_500
+} as const;

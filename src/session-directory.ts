@@ -1,13 +1,18 @@
 /**
  * SessionDirectory: one per anonymous session, never routable from a browser.
- * Holds the session's incident index, its daily Neuron budget and its chat
- * message rate limit. All are keyed by this object, which is named by the
+ * Holds the session's incident index, its daily Neuron budget, its chat
+ * message rate limit and its daily diagnostic limit. All are keyed by this object, which is named by the
  * session id, so renewing the session cookie never resets them. The Worker and the session's own
  * IncidentAgents reach it through internal stubs only.
  * Cleanup uses this object's own Durable Object alarm (no cron, no polling).
  */
 import { Agent } from "agents";
 import { SqlDirectoryStore } from "./directory-store";
+import {
+  type CounterAdmission,
+  SESSION_RULES,
+  SqlDiagnosticCounters
+} from "./diagnostics/counters";
 import type { IncidentSummary } from "./incidents";
 import {
   MIN_SECONDS_BETWEEN_MESSAGES,
@@ -48,6 +53,18 @@ export class SessionDirectory extends Agent<Env> {
       MIN_SECONDS_BETWEEN_MESSAGES
     );
     return this.limiterInstance;
+  }
+
+  private countersInstance: SqlDiagnosticCounters | undefined;
+
+  private get counters(): SqlDiagnosticCounters {
+    this.countersInstance ??= new SqlDiagnosticCounters(this.ctx.storage.sql);
+    return this.countersInstance;
+  }
+
+  /** Counts one diagnostic against the session's daily limit. */
+  admitDiagnostic(now: number): CounterAdmission {
+    return this.counters.admit(SESSION_RULES, now);
   }
 
   /** Counts one chat message against the session's rate limits. */

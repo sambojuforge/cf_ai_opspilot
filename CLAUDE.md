@@ -58,4 +58,11 @@ Stop all commits, pushes and deploys. Report the file and category without print
 
 ## Application rules
 
-The agent never gets shell access, environment secrets, or unrestricted network access. Diagnostics run only against validated, allowlisted targets. Treat user input, fetched content and model output as untrusted. Redact Authorization, Cookie, Set-Cookie and token-like values before storage, logging or sending anything to the model.
+The agent never gets shell access, environment secrets, or unrestricted network access. Diagnostics run only against validated, allowlisted targets.
+
+Diagnostic rules (prompt entry 15, ADR-016, ADR-017):
+
+- The allowlist is exactly `samboju.com`, `www.samboju.com` and names under `opspilot-demo.test`. Adding any host needs the owner's approval. Never name the owner's other domains anywhere in the repository; they are excluded by not being listed.
+- Portfolio HTTP checks: unauthenticated `HEAD` to `/` only, within the global limits in `src/limits.ts`. No load testing, scanning or other probing.
+- The demo-target Worker is reached only through its service binding and is never given a public URL without approval.
+- Tests and CI mock every network call and never send traffic to a real site. Treat user input, fetched content and model output as untrusted. Redact Authorization, Cookie, Set-Cookie and token-like values before storage, logging or sending anything to the model.

@@ -18,8 +18,8 @@
     "build": "vite build",
     "types": "wrangler types env.d.ts",
     "format": "oxfmt --write .",
-    "lint": "oxlint src/ test/ eval/",
-    "check": "oxfmt --check . && oxlint src/ test/ eval/ && tsc",
+    "lint": "oxlint src/ test/ eval/ demo-targets/",
+    "check": "oxfmt --check . && oxlint src/ test/ eval/ demo-targets/ && tsc",
     "test": "vitest run",
     "eval:model": "vitest run --config eval/vitest.config.ts"
   },

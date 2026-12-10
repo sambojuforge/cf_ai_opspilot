@@ -14,10 +14,11 @@ It is an independent portfolio project for a Cloudflare engineering assignment. 
 - Automatic deletion after 7 days without activity, and user deletion of one or all incidents ([docs/DATA-RETENTION.md](docs/DATA-RETENTION.md)).
 - Llama 3.3 70B on Workers AI (chosen by evaluation; configurable in `wrangler.jsonc`, see [docs/MODEL-EVALUATION.md](docs/MODEL-EVALUATION.md)) behind one usage gate: input and output token caps, per-turn, per-session and global daily Neuron budgets with atomic reservations, and message rate limits, with a plain message when a limit is reached ([docs/COSTS.md](docs/COSTS.md), [src/limits.ts](src/limits.ts)).
 - An incident sidebar to create, switch between and delete incidents, with each incident's severity and status and the remaining daily usage.
+- DNS lookups as evidence: the agent can look up the owner's portfolio hosts through Cloudflare's public resolver, and synthetic scenarios served by a local demo Worker through a service binding. Every result gets an evidence ID and a timeline entry, within strict limits ([docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md)).
 - Tests with a mocked model, so CI never calls Workers AI.
 - CI on every push: format, lint, typecheck, tests, build, dependency audit and a Gitleaks secret scan of the full history.
 
-Still to come: the model evaluation, diagnostic tools (DNS and HTTP checks, Phase 3) and the incident dashboard (Phases 4 and 5).
+Still to come: the HTTP check, findings by category and the evidence view (rest of Phase 3), then reports, runbooks and the dashboard (Phases 4 and 5).
 
 ## Tech stack
 
@@ -50,6 +51,7 @@ There is intentionally no deploy script. Production deploys run only from `main`
 
 - [Development workflow](docs/DEVELOPMENT-WORKFLOW.md): branches, local-only development, CI, release process.
 - [Design decisions](docs/DESIGN-DECISIONS.md): architecture decision records.
+- [Diagnostics](docs/DIAGNOSTICS.md): the DNS tool, allowlist, demo Worker, limits and limitations. [Threat model](docs/THREAT-MODEL.md).
 - [Costs](docs/COSTS.md): Free plan allowances, usage estimates and cost controls (target: $0 a month).
 - [Security](SECURITY.md): controls in place and how to report a vulnerability.
 - [AI prompt history](PROMPTS.md): the development prompts given to the AI coding assistant, as the assignment requires.

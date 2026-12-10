@@ -10,7 +10,17 @@ import agents from "agents/vite";
 const LOOPBACK = "127.0.0.1";
 
 export default defineConfig({
-  plugins: [agents(), react(), cloudflare(), tailwindcss()],
+  plugins: [
+    agents(),
+    react(),
+    cloudflare({
+      // The synthetic demo-target Worker (ADR-017). It runs in the same local
+      // session and is reachable only through the DEMO_TARGETS service
+      // binding; the dev server does not route browser requests to it.
+      auxiliaryWorkers: [{ configPath: "./demo-targets/wrangler.jsonc" }]
+    }),
+    tailwindcss()
+  ],
   server: { host: LOOPBACK, port: 5173, strictPort: true },
   preview: { host: LOOPBACK, port: 4173, strictPort: true }
 });

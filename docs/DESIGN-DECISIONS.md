@@ -158,3 +158,24 @@ Each record states context, options, decision and consequences. Dates are when t
   - Users must ask to close an incident before a resolution can be proposed.
   - The word rule can be triggered by pasted text containing "resolved"; that only allows a proposal.
   - A new model needs one registry entry and an evaluation run, and no other code changes.
+
+## ADR-016: Diagnostic tools, target allowlist and limits (2026-12-09)
+
+- **Status:** Accepted (plan approved by the owner with requirements, prompt entry 15). DNS lookups implemented in Phase 3 commit 1; the HTTP check follows.
+- **Context:** The brief asks for real DNS and HTTP diagnostics with evidence-based reasoning. The app is a public demo on the Free plan, so the tools must not become a way to probe internal services or third-party sites, must not burden the owner's portfolio site, and must fit the Free plan's per-invocation subrequest limit.
+- **Decision:**
+  - **Registered tools only.** The model can call `lookupDns` (and later the HTTP check) with validated inputs. It cannot set the resolver, headers, methods, ports or bodies.
+  - **Exact allowlist in code.** DNS lookups are limited to `samboju.com`, `www.samboju.com` and one label under the synthetic zone `opspilot-demo.test`. This supersedes the Phase 0 plan of looking up any public hostname. The owner's other domains are excluded by not being listed, and are not named in the repository.
+  - **One fixed resolver.** Portfolio names go to `cloudflare-dns.com` over DNS over HTTPS (JSON); demo names go to the demo Worker (ADR-017). Record types: A, AAAA, CNAME, MX, TXT, NS, SOA, CAA.
+  - **Limits.** 24 external requests per turn, 3 lookups per turn, one diagnostic at a time, 3-second timeout, 64 KiB read cap, no retries, 40 per session and 1,000 for the app per UTC day. Portfolio HTTP requests: 10 per hour and 50 per day across all sessions. Portfolio results are cached for five minutes in the global `UsageLedger` and labelled as cached with their measurement time.
+  - **Evidence.** Every run, including refused and failed ones, is stored in the incident's SQLite with an app-assigned id (`EV-n`), and on the timeline. Values from the network are cleaned and length-capped before storage or reaching the model, and are labelled as untrusted data.
+- **Alternatives considered:** any public hostname for DNS (Phase 0 proposal; narrowed by the owner); a per-session portfolio limit (would let many sessions together exceed what the owner approved); the Workers Rate Limiting binding (approximate counts, and the limits must be exact); retrying failed requests (doubles load on a failing target).
+- **Consequences:** Users can investigate only the portfolio and the demo scenarios in this MVP. The global daily cap means one heavy user can stop diagnostics for everyone until 00:00 UTC. Details: `docs/DIAGNOSTICS.md`, `docs/THREAT-MODEL.md`.
+
+## ADR-017: Demo-target Worker behind a service binding (2026-12-09)
+
+- **Status:** Accepted (decision D1, prompt entry 15).
+- **Context:** The scenarios (healthy, 502, 503, DNS failure, redirect loop, timeouts) need endpoints the owner controls. Development is local-only, and nothing may be deployed before the first approved release.
+- **Decision:** A second Worker, `demo-targets/` (`opspilot-demo-targets`), returns synthetic answers. The main Worker reaches it only through the `DEMO_TARGETS` service binding. In local development the Cloudflare Vite plugin runs it as an auxiliary Worker in the same session; the dev server does not route browser requests to it. Its config sets `workers_dev: false` and `preview_urls: false`. Its names use the reserved `.test` domain and documentation addresses, and every result is flagged `synthetic`.
+- **Alternatives considered:** deploying it to a public `workers.dev` URL now (breaks the no-deploy rule and gives anyone a target); third-party test endpoints (not owned, can change or disappear); mock-only scenarios (would not exercise a real request path).
+- **Consequences:** Demo checks never cross the internet, so they test the app's handling of results, not real network paths. That is stated in every synthetic result. Deploying the main Worker later also requires deploying this Worker, at the approved release.

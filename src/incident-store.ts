@@ -4,6 +4,8 @@
  */
 import type {
   Confidence,
+  Evidence,
+  EvidenceInput,
   EvidenceKind,
   Finding,
   Incident,
@@ -47,6 +49,22 @@ export class SqlIncidentStore implements IncidentStore {
     // from (see EvidenceRef). Rows written before this have NULL here.
     addColumn(sql, "findings", "source_kind TEXT");
     addColumn(sql, "findings", "source_id TEXT");
+    // Phase 3: diagnostic evidence, and the evidence a timeline event refers to.
+    addColumn(sql, "timeline", "evidence_id TEXT");
+    sql.exec(`CREATE TABLE IF NOT EXISTS evidence (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      at INTEGER NOT NULL,
+      tool TEXT NOT NULL,
+      target TEXT NOT NULL,
+      status TEXT NOT NULL,
+      cached INTEGER NOT NULL,
+      synthetic INTEGER NOT NULL,
+      origin TEXT NOT NULL,
+      measured_at INTEGER,
+      duration_ms INTEGER,
+      result TEXT,
+      error TEXT
+    )`);
   }
 
   get(): Incident | null {
@@ -101,18 +119,19 @@ export class SqlIncidentStore implements IncidentStore {
 
   addTimeline(e: TimelineEntry): void {
     this.sql.exec(
-      "INSERT INTO timeline (at, author, kind, text) VALUES (?, ?, ?, ?)",
+      "INSERT INTO timeline (at, author, kind, text, evidence_id) VALUES (?, ?, ?, ?, ?)",
       e.at,
       e.author,
       e.kind,
-      e.text
+      e.text,
+      e.evidenceId ?? null
     );
   }
 
   recentTimeline(limit: number): TimelineEntry[] {
     return this.sql
       .exec<Row>(
-        "SELECT at, author, kind, text FROM timeline ORDER BY seq DESC LIMIT ?",
+        "SELECT at, author, kind, text, evidence_id FROM timeline ORDER BY seq DESC LIMIT ?",
         limit
       )
       .toArray()
@@ -121,7 +140,8 @@ export class SqlIncidentStore implements IncidentStore {
         at: Number(r.at),
         author: String(r.author) as TimelineEntry["author"],
         kind: String(r.kind) as TimelineEntry["kind"],
-        text: String(r.text)
+        text: String(r.text),
+        evidenceId: r.evidence_id === null ? null : String(r.evidence_id)
       }));
   }
 
@@ -160,11 +180,56 @@ export class SqlIncidentStore implements IncidentStore {
       }));
   }
 
+  addEvidence(e: EvidenceInput): string {
+    this.sql.exec(
+      `INSERT INTO evidence (at, tool, target, status, cached, synthetic, origin,
+        measured_at, duration_ms, result, error)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      e.at,
+      e.tool,
+      e.target,
+      e.status,
+      e.cached ? 1 : 0,
+      e.synthetic ? 1 : 0,
+      e.origin,
+      e.measuredAt,
+      e.durationMs,
+      e.result,
+      e.error
+    );
+    const seq = Number(
+      this.sql.exec<Row>("SELECT MAX(seq) AS seq FROM evidence").one().seq
+    );
+    return `EV-${seq}`;
+  }
+
+  recentEvidence(limit: number): Evidence[] {
+    return this.sql
+      .exec<Row>("SELECT * FROM evidence ORDER BY seq DESC LIMIT ?", limit)
+      .toArray()
+      .reverse()
+      .map((r) => ({
+        id: `EV-${Number(r.seq)}`,
+        at: Number(r.at),
+        tool: String(r.tool) as Evidence["tool"],
+        target: String(r.target),
+        status: String(r.status) as Evidence["status"],
+        cached: Number(r.cached) === 1,
+        synthetic: Number(r.synthetic) === 1,
+        origin: String(r.origin) as Evidence["origin"],
+        measuredAt: r.measured_at === null ? null : Number(r.measured_at),
+        durationMs: r.duration_ms === null ? null : Number(r.duration_ms),
+        result: r.result === null ? null : String(r.result),
+        error: r.error === null ? null : String(r.error)
+      }));
+  }
+
   /** Removes all incident content at once (used before the agent is destroyed). */
   wipe(): void {
     this.sql.exec("DELETE FROM incident");
     this.sql.exec("DELETE FROM timeline");
     this.sql.exec("DELETE FROM findings");
+    this.sql.exec("DELETE FROM evidence");
   }
 }
 

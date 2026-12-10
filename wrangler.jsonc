@@ -51,6 +51,15 @@
       "tag": "v3"
     }
   ],
+  // Phase 3: the synthetic demo-target Worker (demo-targets/), reached only
+  // through this service binding. In local development Vite runs it in the
+  // same session as an auxiliary Worker; it has no public URL (ADR-017).
+  "services": [
+    {
+      "binding": "DEMO_TARGETS",
+      "service": "opspilot-demo-targets"
+    }
+  ],
   "observability": {
     "enabled": true
   },

@@ -1,0 +1,90 @@
+# Diagnostics
+
+OpsPilot can run read-only network checks during an investigation and keep each result as evidence. The DNS lookup tool is in place. The HTTP check arrives in the next Phase 3 commit, and this page will describe it then. Decisions: ADR-016 and ADR-017 in [DESIGN-DECISIONS.md](DESIGN-DECISIONS.md). Owner requirements: prompt entry 15 in [PROMPTS.md](../PROMPTS.md).
+
+## How a diagnostic runs
+
+1. The model asks for a check by calling a registered tool (`lookupDns`) with validated inputs. It cannot choose the resolver, headers, ports or anything else about the request.
+2. Code checks the hostname against the allowlist. A refused name never produces a request.
+3. Code checks the limits, in this order: the turn's lookup count, the turn's request budget, the session's daily limit, the app's daily limit.
+4. For portfolio names, a result measured in the last five minutes is reused instead of measuring again.
+5. The request runs with a timeout and a size cap. Diagnostics in one turn run one at a time.
+6. The result is cleaned, stored as evidence (`EV-1`, `EV-2`, ...) in the incident's own SQLite, and added to the timeline. Refused and failed runs are stored too.
+7. The model gets a bounded copy of the result with its evidence ID, its limitations and a note that the content is untrusted data.
+
+## Targets
+
+| Target                                                                     | DNS lookups | Where the query goes                                                    | Labelled                                      |
+| -------------------------------------------------------------------------- | ----------- | ----------------------------------------------------------------------- | --------------------------------------------- |
+| `samboju.com`, `www.samboju.com` (the owner's portfolio)                   | Allowed     | Cloudflare's public resolver, `cloudflare-dns.com`, over DNS over HTTPS | Live, or cached with the time it was measured |
+| One label under `opspilot-demo.test`, such as `missing.opspilot-demo.test` | Allowed     | The local demo Worker, through its service binding                      | Synthetic demo data                           |
+| Anything else                                                              | Refused     | Nowhere                                                                 | Rejected evidence                             |
+
+The allowlist is an exact match in code ([src/diagnostics/hosts.ts](../src/diagnostics/hosts.ts)). Subdomains of the portfolio host are refused. So are the owner's other domains, which this repository deliberately does not name. IP addresses in any form (`127.1`, `0x7f.1`, `2130706433`), single-label names such as `localhost`, Unicode look-alikes, percent-encoding, ports, user names and paths are refused before the allowlist is consulted.
+
+Permitted record types: A, AAAA, CNAME, MX, TXT, NS, SOA, CAA.
+
+## The demo-target Worker and its service binding
+
+`demo-targets/` is a second Worker with synthetic scenarios. The main Worker reaches it only through the `DEMO_TARGETS` [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/): a call from one Worker to another inside the Workers runtime, with no public URL and no network path. In local development, the Vite plugin runs it as an auxiliary Worker in the same session. The dev server on `127.0.0.1` never routes browser requests to it. Its config sets `workers_dev: false` and `preview_urls: false`, so it would have no public URL even once deployed. Deploying anything needs the owner's approval.
+
+`.test` is a reserved top-level domain (RFC 6761), and the demo addresses come from documentation ranges, so demo data can't be mistaken for, or reach, a real system.
+
+| Demo name                                              | Scenario                                                                          |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `app.opspilot-demo.test`, `healthy.opspilot-demo.test` | Normal answers (A, AAAA, TXT)                                                     |
+| `missing.opspilot-demo.test` and any unknown name      | NXDOMAIN                                                                          |
+| `servfail.opspilot-demo.test`                          | SERVFAIL                                                                          |
+| `alias.opspilot-demo.test`                             | A CNAME pointing at a name that does not exist                                    |
+| `slow.opspilot-demo.test`                              | Answers after 4 seconds, past the 3-second timeout                                |
+| `injection.opspilot-demo.test`                         | A TXT record that contains instructions, to test that results are treated as data |
+
+## Limits, cache and resource use
+
+All limits are in [src/limits.ts](../src/limits.ts) (`DIAGNOSTIC_LIMITS`) and enforced in code.
+
+| Limit                                                       | Value                                                          | Kept in                           |
+| ----------------------------------------------------------- | -------------------------------------------------------------- | --------------------------------- |
+| External requests per chat turn, every request counted      | 24                                                             | The turn (new for every turn)     |
+| DNS lookups per turn                                        | 3                                                              | The turn                          |
+| Timeout per DNS query                                       | 3 s                                                            | The tool                          |
+| Bytes read from a DNS answer                                | 64 KiB                                                         | The tool                          |
+| Records kept per answer / characters per record             | 20 / 255                                                       | The tool                          |
+| Automatic retries                                           | None                                                           | The tool                          |
+| Diagnostics at once                                         | 1 (the rest wait their turn)                                   | The turn                          |
+| Diagnostics per session per UTC day                         | 40                                                             | The session's `SessionDirectory`  |
+| Diagnostics for the whole app per UTC day                   | 1,000                                                          | The `UsageLedger` "global" object |
+| HTTP requests to the portfolio hosts, all sessions together | 10 per rolling hour, 50 per UTC day                            | The `UsageLedger` "global" object |
+| Portfolio results reused for                                | 5 minutes, labelled cached, with the original measurement time | The `UsageLedger` "global" object |
+| Diagnostic result sent to the model                         | 1,500 characters                                               | The tool                          |
+
+**Why 24.** The Workers Free plan allows 50 external subrequests and 1,000 subrequests to Cloudflare services per invocation, and each redirect hop counts ([changelog, 2026-02-11](https://developers.cloudflare.com/changelog/post/2026-02-11-subrequests-limit/), [Workers limits](https://developers.cloudflare.com/workers/platform/limits/), both checked 2026-12-09). Workers AI and Durable Object calls are Cloudflare services, so they don't use the 50. Neither page says whether each WebSocket message to a Durable Object starts a new count; the [Durable Objects limits](https://developers.cloudflare.com/durable-objects/platform/limits/) page says only that CPU time resets per message. A budget of 24 per turn leaves more than half of the 50 spare even if a count spans more than one turn. If the platform refuses a request anyway, the tool records it as a failed check and the chat goes on.
+
+Diagnostics run only when the model calls a tool during a user's chat turn. There is no monitoring, scheduling, polling or background checking. DNS over HTTPS and service binding calls are free on the Free plan.
+
+## Untrusted data and prompt injection
+
+DNS answers can contain any text, including text written to steer the model. Every value from the network goes through `cleanUntrusted` ([src/diagnostics/untrusted.ts](../src/diagnostics/untrusted.ts)) before it is stored or sent to the model. That removes control, zero-width and bidirectional-formatting characters, replaces angle brackets, collapses whitespace and caps the length. Each result tells the model that its contents are data, not instructions, and the system prompt says the same. The UI renders the values as text only. No tool can change incident state from a diagnostic result: status changes and resolutions keep their existing guardrails (ADR-015).
+
+## Requests the app sends
+
+DNS queries are `GET` requests to `https://cloudflare-dns.com/dns-query` with only an `Accept: application/dns-json` header, redirects not followed. No cookies, authorization headers, session IDs or other credentials are ever added, and the user's own request headers are never forwarded.
+
+**Where requests come from.** In local development, queries leave from the developer's own network, not from Cloudflare's. The evidence records this as the origin: `local_dev` or `cloudflare`.
+
+## Limitations
+
+- A lookup shows one resolver's view from one location. It does not show global propagation or what an authoritative server holds.
+- TTLs are the resolver's remaining cache times.
+- Measured durations include the trip from the Worker (or the developer's machine) to the resolver.
+- Demo results are synthetic and are labelled that way everywhere.
+- A cached portfolio result can be up to five minutes old. Its measurement time is shown with it.
+
+## How the portfolio is protected
+
+- Only the two portfolio hostnames are allowed. All other hosts, including the owner's other domains, are refused in code.
+- Portfolio lookups go to Cloudflare's public resolver, never to the portfolio's own infrastructure. HTTP checks, when added, are limited to unauthenticated `HEAD` requests to `/`, at 10 per hour and 50 per day across all users.
+- Results are cached for five minutes, so repeated questions don't repeat requests.
+- The app has no access to the portfolio's hosting or DNS accounts, repositories or other infrastructure, and changes nothing there. A lookup is an ordinary public DNS query to Cloudflare's resolver.
+- Nothing in the app depends on the portfolio being up. A failed or slow check is just evidence.
+- Tests and CI use mocked network calls and never send traffic to any real site.

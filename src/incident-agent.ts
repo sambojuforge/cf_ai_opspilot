@@ -23,6 +23,8 @@ import {
   summarize
 } from "./incidents";
 import { gatedModel, incidentTurn, turnContext } from "./incident-turn";
+import { demoDnsTransport, publicDnsTransport } from "./diagnostics/dns";
+import type { DiagnosticDeps } from "./diagnostics/tools";
 import { IncidentLifecycle } from "./incident-lifecycle";
 import { SqlIncidentStore, SqlMeta } from "./incident-store";
 import { MAX_CONTEXT_ENTRIES, MAX_PERSISTED_MESSAGES } from "./limits";
@@ -110,6 +112,35 @@ export class IncidentAgent extends AIChatAgent<Env> {
     };
   }
 
+  /**
+   * What the diagnostic tools need, built here from bindings, never from
+   * model or user input. The global ledger is shared by every session; the
+   * session's directory holds its own daily limit.
+   */
+  private diagnostics(): Omit<DiagnosticDeps, "store" | "clock" | "budget"> {
+    const global = () =>
+      getAgentByName(this.env.UsageLedger, GLOBAL_LEDGER_NAME);
+    return {
+      nowMs: () => Date.now(),
+      global: {
+        cached: async (key, now) => (await global()).cachedDiagnostic(key, now),
+        admit: async (portfolioHttp, now) =>
+          (await global()).admitDiagnostic(portfolioHttp, now),
+        store: async (key, value, now) =>
+          (await global()).storeDiagnostic(key, value, now)
+      },
+      session: {
+        admit: async (now) => (await this.directory()).admitDiagnostic(now)
+      },
+      dns: {
+        portfolio: publicDnsTransport(),
+        demo: demoDnsTransport(this.env.DEMO_TARGETS)
+      },
+      // Vite sets DEV in the local dev server only; built code reports cloudflare.
+      origin: import.meta.env.DEV ? "local_dev" : "cloudflare"
+    };
+  }
+
   /** Called by the Worker (internal RPC) right after the directory accepted the incident. */
   async initialize(
     input: IncidentInput,
@@ -161,7 +192,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
     }
   }
 
-  /** Incident record, timeline and findings for the UI. */
+  /** Incident record, timeline, findings and evidence for the UI. */
   @callable()
   getIncident() {
     const incident = this.incident.active();
@@ -169,7 +200,8 @@ export class IncidentAgent extends AIChatAgent<Env> {
     return {
       incident,
       timeline: this.store.recentTimeline(MAX_CONTEXT_ENTRIES),
-      findings: this.store.recentFindings(MAX_CONTEXT_ENTRIES)
+      findings: this.store.recentFindings(MAX_CONTEXT_ENTRIES),
+      evidence: this.store.recentEvidence(MAX_CONTEXT_ENTRIES)
     };
   }
 
@@ -240,6 +272,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
       messages: await convertToModelMessages(limitMessages(this.messages)),
       turn: turnContext(this.messages),
       clock: nowSeconds,
+      diagnostics: this.diagnostics(),
       abortSignal: options?.abortSignal,
       onFinish: () => this.incident.touch()
     });

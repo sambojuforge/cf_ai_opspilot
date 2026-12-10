@@ -1,12 +1,19 @@
 /**
  * UsageLedger: one instance for the whole app, named "global". Holds the
- * global daily Neuron budget (GLOBAL_DAILY_NEURONS). Never routable from a
- * browser; only IncidentAgents reach it, through internal stubs. Stores only
- * random reservation ids, day keys and Neuron counts: no session ids and no
- * conversation content.
+ * global daily Neuron budget (GLOBAL_DAILY_NEURONS), and the global
+ * diagnostic limits and portfolio result cache (Phase 3, ADR-016). Never
+ * routable from a browser; only IncidentAgents reach it, through internal
+ * stubs. Stores only random reservation ids, day keys, counts, event times
+ * and cached public diagnostic results: no session ids and no conversation
+ * content.
  */
 import { Agent } from "agents";
-import { GLOBAL_DAILY_NEURONS } from "./limits";
+import {
+  type CounterAdmission,
+  globalRules,
+  SqlDiagnosticCounters
+} from "./diagnostics/counters";
+import { DIAGNOSTIC_LIMITS, GLOBAL_DAILY_NEURONS } from "./limits";
 import { nowSeconds } from "./retention";
 import { type Reservation, SqlUsageStore } from "./usage";
 
@@ -21,6 +28,39 @@ export class UsageLedger extends Agent<Env> {
       GLOBAL_DAILY_NEURONS
     );
     return this.storeInstance;
+  }
+
+  private countersInstance: SqlDiagnosticCounters | undefined;
+
+  private get counters(): SqlDiagnosticCounters {
+    this.countersInstance ??= new SqlDiagnosticCounters(this.ctx.storage.sql);
+    return this.countersInstance;
+  }
+
+  /** Counts one diagnostic against the global (and portfolio HTTP) limits. */
+  admitDiagnostic(portfolioHttp: boolean, now: number): CounterAdmission {
+    return this.counters.admit(globalRules(portfolioHttp), now);
+  }
+
+  /** A portfolio result measured within the cache window, if any. */
+  cachedDiagnostic(
+    key: string,
+    now: number
+  ): { value: string; storedAt: number } | null {
+    return this.counters.cached(
+      key,
+      now,
+      DIAGNOSTIC_LIMITS.portfolioCacheSeconds
+    );
+  }
+
+  storeDiagnostic(key: string, value: string, now: number): void {
+    this.counters.store(
+      key,
+      value,
+      now,
+      DIAGNOSTIC_LIMITS.portfolioCacheSeconds
+    );
   }
 
   reserve(id: string, neurons: number, now: number): Reservation {

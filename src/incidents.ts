@@ -58,8 +58,55 @@ export interface TimelineEntry {
     | "status"
     | "finding"
     | "resolution_proposed"
-    | "resolution_rejected";
+    | "resolution_rejected"
+    | "diagnostic_started"
+    | "diagnostic_completed"
+    | "diagnostic_rejected";
   text: string;
+  /** The evidence row this event belongs to, when there is one. */
+  evidenceId?: string | null;
+}
+
+export type DiagnosticTool = "dns" | "http";
+
+/**
+ * How a diagnostic ended. Rejected means the app refused it before any
+ * request was sent (not allowed, or a limit was reached).
+ */
+export type EvidenceStatus = "succeeded" | "failed" | "rejected" | "timed_out";
+
+/**
+ * Where a request was sent from. In local development the request leaves
+ * from the developer's own network, so results can differ from production.
+ */
+export type RequestOrigin = "local_dev" | "cloudflare";
+
+/**
+ * One diagnostic run, written only by the app's tool code. Failed and
+ * rejected runs are kept too: they are evidence of what could not be checked.
+ */
+export interface EvidenceInput {
+  at: number;
+  tool: DiagnosticTool;
+  /** The normalized target, such as a hostname or URL. */
+  target: string;
+  status: EvidenceStatus;
+  /** True when the result was reused from the cache instead of measured now. */
+  cached: boolean;
+  /** True when the result comes from the synthetic demo Worker. */
+  synthetic: boolean;
+  origin: RequestOrigin;
+  /** Unix milliseconds when the measurement was taken (earlier, if cached). */
+  measuredAt: number | null;
+  durationMs: number | null;
+  /** Bounded, cleaned observation as JSON; null when nothing was measured. */
+  result: string | null;
+  error: string | null;
+}
+
+export interface Evidence extends EvidenceInput {
+  /** Assigned by the app: EV-1, EV-2, ... per incident. */
+  id: string;
 }
 
 /**
@@ -121,6 +168,9 @@ export interface IncidentStore {
   recentTimeline(limit: number): TimelineEntry[];
   addFinding(finding: Finding): void;
   recentFindings(limit: number): Finding[];
+  /** Stores a diagnostic run and returns its new evidence id. */
+  addEvidence(evidence: EvidenceInput): string;
+  recentEvidence(limit: number): Evidence[];
 }
 
 const INCIDENT_ID_PATTERN = /^inc-[0-9a-f]{16}$/;
@@ -220,7 +270,7 @@ type ToolResult = Record<string, unknown>;
  * Counts a tool call against the incident's lifetime cap. Returns an error
  * result when the cap is reached, and the incident otherwise.
  */
-function chargeToolCall(
+export function chargeToolCall(
   store: IncidentStore,
   now: number
 ): { incident: Incident } | { error: ToolResult } {
@@ -310,12 +360,24 @@ export function incidentSnapshot(store: IncidentStore): ToolResult | null {
       resolutionPendingUserConfirmation: incident.pendingResolution !== null
     },
     timeline: store.recentTimeline(MAX_CONTEXT_ENTRIES),
+    // A digest only: the full observations reach the model in tool results.
+    evidence: store.recentEvidence(MAX_CONTEXT_EVIDENCE).map((e) => ({
+      id: e.id,
+      tool: e.tool,
+      target: e.target,
+      status: e.status,
+      cached: e.cached,
+      synthetic: e.synthetic
+    })),
     // The model sees what was found, not the app's source references.
     findings: store
       .recentFindings(MAX_CONTEXT_ENTRIES)
       .map(({ source: _source, ...finding }) => finding)
   });
 }
+
+/** Most evidence entries listed in the incident snapshot. */
+export const MAX_CONTEXT_EVIDENCE = 10;
 
 /** Shortest evidence quote accepted, after normalizing. */
 export const MIN_EVIDENCE_CHARS = 8;
