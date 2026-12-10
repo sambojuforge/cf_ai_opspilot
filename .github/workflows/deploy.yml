@@ -7,7 +7,8 @@
 #     Scripts edit on this account only) and CLOUDFLARE_ACCOUNT_ID. The
 #     account ID stays a secret so it never appears in the repository.
 #   - SESSION_SECRET set once with `npx wrangler secret put SESSION_SECRET`.
-#   - The Custom Domain route for [REDACTED — PRODUCTION URL] added to wrangler.jsonc
+#   - The Custom Domain for the production hostname, kept out of the repository
+#     (private deployment configuration; the app is unlisted)
 #     (approved DNS change). Without it the Worker has no public URL at all,
 #     because workers_dev and preview_urls are false.
 #   - The decision to deploy the demo-target Worker (needed by the service
