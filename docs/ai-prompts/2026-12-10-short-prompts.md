@@ -55,6 +55,10 @@ The report's Markdown escaping was too aggressive; Claude relaxed it to characte
 
 Claude listed the owner's steps: commit the release-prep files, run the single evaluation after the 6 PM reset, and the decisions due before release.
 
+**2:16 AM.** The paid-plan message is prompt entry 20 (its own file).
+
+**About 2:25 AM and 2:32 AM.** Terminal output only, omitted: the commits (`1a6a532`, `d065ca7`, `59dbed7`), the push, the full 21-case run and the targeted rerun. The results are in MODEL-EVALUATION.md.
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

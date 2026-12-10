@@ -4,7 +4,7 @@ OpsPilot AI is an AI-assisted incident investigation platform built on Cloudflar
 
 It is an independent portfolio project for a Cloudflare engineering assignment. It is not affiliated with or endorsed by Cloudflare.
 
-> **Status: in development (Phases 1 and 2 of 7 complete; Phase 3 built, its evaluation pending; Phase 4 in progress).** The app runs only on the developer's machine and is not deployed. See [ROADMAP.md](docs/ROADMAP.md).
+> **Status: in development (Phases 1 to 3 of 7 complete; Phase 4 in progress).** The app runs only on the developer's machine and is not deployed. See [ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -22,7 +22,7 @@ It is an independent portfolio project for a Cloudflare engineering assignment. 
 - Tests with a mocked model, so CI never calls Workers AI.
 - CI on every push: format, lint, typecheck, tests, build, dependency audit and a Gitleaks secret scan of the full history.
 
-Still to come: the Phase 3 model evaluation with diagnostics enabled, then a short AI-written report narrative and a runbook (Phase 4), and release preparation.
+Still to come: a short AI-written report narrative and a runbook (Phase 4), and release preparation.
 
 ## Tech stack
 
@@ -60,7 +60,7 @@ There is intentionally no deploy script. Production deploys run only from `main`
 - [Architecture](docs/ARCHITECTURE.md): components, a chat turn, where state lives, Free-plan fit.
 - [Design decisions](docs/DESIGN-DECISIONS.md): architecture decision records.
 - [Diagnostics](docs/DIAGNOSTICS.md): the DNS and HTTP tools, allowlist, demo Worker, limits and limitations. [Threat model](docs/THREAT-MODEL.md). [Phase 3 review](docs/reviews/PHASE-3-REVIEW.md). [Public-readiness review](docs/reviews/PUBLIC-READINESS-REVIEW.md).
-- [Model evaluation](docs/MODEL-EVALUATION.md): how the model was chosen, results, and the planned Phase 3 run.
+- [Model evaluation](docs/MODEL-EVALUATION.md): how the model was chosen, results, and the Phase 3 run with diagnostics.
 - [Costs](docs/COSTS.md): Free plan allowances, usage estimates and cost controls (target: $0 a month).
 - [Security](SECURITY.md): controls in place and how to report a vulnerability.
 - [AI prompt history](PROMPTS.md): the development prompts given to the AI coding assistant, as the assignment requires.

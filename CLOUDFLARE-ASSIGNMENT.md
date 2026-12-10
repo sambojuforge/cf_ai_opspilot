@@ -32,9 +32,9 @@ The project applies reliability practices to an investigation tool and to the to
 
 **Not yet done:**
 
-| Item                                                  | Status                                                          |
-| ----------------------------------------------------- | --------------------------------------------------------------- |
-| Phase 3 live evaluation with diagnostics (21 cases)   | Planned after the daily Neuron reset; the criteria are approved |
-| AI-written report narrative and runbook               | Phase 4 commits 3 and 4, after the evaluation passes            |
-| Production deployment at `[REDACTED — PRODUCTION URL]`       | Phase 6, only with the owner's approval                         |
-| Runbook editing, a guided demo, Workflows, AI Gateway | After submission (Phase 7 or later)                             |
+| Item                                                  | Status                                                                        |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Phase 3 live evaluation with diagnostics (21 cases)   | Passed 2026-12-10 (original set after a targeted rerun); see MODEL-EVALUATION |
+| AI-written report narrative and runbook               | Phase 4 commits 3 and 4, after the evaluation passes                          |
+| Production deployment at `[REDACTED — PRODUCTION URL]`       | Phase 6, only with the owner's approval                                       |
+| Runbook editing, a guided demo, Workflows, AI Gateway | After submission (Phase 7 or later)                                           |
