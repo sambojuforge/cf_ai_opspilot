@@ -25,8 +25,10 @@ describe("session directory", () => {
   it("caps incidents per session", () => {
     const dir = new SqlDirectoryStore(memorySql());
     for (let i = 0; i < MAX_INCIDENTS_PER_SESSION; i++) {
+      expect(dir.hasRoom()).toBe(true);
       expect(dir.add(summary(`inc-${i}`))).toBe(true);
     }
+    expect(dir.hasRoom()).toBe(false);
     expect(dir.add(summary("inc-over"))).toBe(false);
   });
 

@@ -40,6 +40,7 @@ Cloudflare's assignment asks for the actual AI prompt history. This file indexes
 | 2026-12-10 | [23: Development resumption and final release strategy](docs/ai-prompts/2026-12-10-23-resumption-and-unlisted-release.md)               | 4–7   | Added; production URL redacted                                            |
 | 2026-12-10 | [24: Master project plan](docs/ai-prompts/2026-12-10-24-master-project-plan.md)                                                         | 4–7   | Added; production URL redacted                                            |
 | 2026-12-10 | [25: Production deployment approval](docs/ai-prompts/2026-12-10-25-production-deployment-approval.md)                                   | 6     | Added; production URL redacted                                            |
+| 2026-12-10 | [26: Skip the WAF rate-limiting rule](docs/ai-prompts/2026-12-10-26-skip-waf-rule.md)                                                   | 6     | Added                                                                     |
 | 2026-12-09 | [Short prompts log](docs/ai-prompts/2026-12-09-short-prompts.md)                                                                        | 0–2   | Added; one message redacted, screenshots omitted; production URL redacted |
 | 2026-12-10 | [Short prompts log](docs/ai-prompts/2026-12-10-short-prompts.md)                                                                        | 3     | Added                                                                     |
 

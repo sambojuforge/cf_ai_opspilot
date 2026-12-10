@@ -114,6 +114,8 @@ Claude listed the owner's steps: commit the release-prep files, run the single e
 
 **12:40 PM.** The production deployment approval is prompt entry 25 (its own file).
 
+**12:44 PM.** The decision to skip the WAF rule is prompt entry 26 (its own file).
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

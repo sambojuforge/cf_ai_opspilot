@@ -58,6 +58,14 @@ describe("kill switch order (static check)", () => {
     expect(killSwitch).toBeLessThan(fetchBody.indexOf("routeAgentRequest("));
   });
 
+  it("refuses a full session before counting against the global incident cap", () => {
+    const server = read("src/server.ts");
+    expect(server.indexOf("directory.hasRoom()")).toBeGreaterThan(0);
+    expect(server.indexOf("directory.hasRoom()")).toBeLessThan(
+      server.indexOf(".admitIncident(")
+    );
+  });
+
   it("the agent checks the mode first on every connection and chat message", () => {
     const agent = read("src/incident-agent.ts");
     const onConnect = agent.slice(agent.indexOf("async onConnect("));

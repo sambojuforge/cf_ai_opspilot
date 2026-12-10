@@ -107,6 +107,10 @@ export class SessionDirectory extends Agent<Env> {
     return this.store.list().map((s) => s.id);
   }
 
+  hasRoom(): boolean {
+    return this.store.hasRoom();
+  }
+
   async add(
     summary: IncidentSummary,
     sessionEndsAt: number
