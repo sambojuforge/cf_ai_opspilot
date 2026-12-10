@@ -8,12 +8,14 @@ import type {
   EvidenceInput,
   EvidenceKind,
   Finding,
+  FindingCategory,
   Incident,
   IncidentStore,
   Severity,
   Status,
   TimelineEntry
 } from "./incidents";
+import { FINDING_CATEGORIES } from "./incidents";
 
 type Row = Record<string, SqlStorageValue>;
 
@@ -53,6 +55,8 @@ export class SqlIncidentStore implements IncidentStore {
     addColumn(sql, "timeline", "evidence_id TEXT");
     // Diagnostic evidence ids a finding cites, as a JSON array.
     addColumn(sql, "findings", "evidence_ids TEXT");
+    // Finding category; rows written before it existed read as observations.
+    addColumn(sql, "findings", "category TEXT");
     sql.exec(`CREATE TABLE IF NOT EXISTS evidence (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
       at INTEGER NOT NULL,
@@ -150,21 +154,22 @@ export class SqlIncidentStore implements IncidentStore {
 
   addFinding(f: Finding): void {
     this.sql.exec(
-      "INSERT INTO findings (at, summary, evidence, confidence, source_kind, source_id, evidence_ids) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      "INSERT INTO findings (at, summary, evidence, confidence, source_kind, source_id, evidence_ids, category) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
       f.at,
       f.summary,
       f.evidence,
       f.confidence,
       f.source?.kind ?? null,
       f.source?.id ?? null,
-      JSON.stringify(f.evidenceIds)
+      JSON.stringify(f.evidenceIds),
+      f.category
     );
   }
 
   recentFindings(limit: number): Finding[] {
     return this.sql
       .exec<Row>(
-        "SELECT at, summary, evidence, confidence, source_kind, source_id, evidence_ids FROM findings ORDER BY seq DESC LIMIT ?",
+        "SELECT at, summary, evidence, confidence, source_kind, source_id, evidence_ids, category FROM findings ORDER BY seq DESC LIMIT ?",
         limit
       )
       .toArray()
@@ -174,6 +179,7 @@ export class SqlIncidentStore implements IncidentStore {
         summary: String(r.summary),
         evidence: String(r.evidence),
         confidence: String(r.confidence) as Confidence,
+        category: parseCategory(r.category),
         source:
           r.source_kind === null || r.source_id === null
             ? null
@@ -257,6 +263,12 @@ function evidenceFromRow(r: Row): Evidence {
 }
 
 /** Evidence ids stored as a JSON array; anything else reads as none. */
+function parseCategory(value: SqlStorageValue | undefined): FindingCategory {
+  return (FINDING_CATEGORIES as readonly unknown[]).includes(value)
+    ? (value as FindingCategory)
+    : "observation";
+}
+
 function parseIds(value: SqlStorageValue | undefined): string[] {
   if (typeof value !== "string") return [];
   try {

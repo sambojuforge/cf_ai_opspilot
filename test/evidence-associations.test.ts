@@ -364,7 +364,11 @@ describe("findings that cite diagnostic evidence", () => {
         evidenceIds: ["EV-1"],
         confidence: "medium"
       })
-    ).toEqual({ recorded: true, evidenceIds: ["EV-1"] });
+    ).toEqual({
+      recorded: true,
+      category: "observation",
+      evidenceIds: ["EV-1"]
+    });
     expect(store.recentFindings(10)[0]).toMatchObject({
       evidenceIds: ["EV-1"],
       source: null

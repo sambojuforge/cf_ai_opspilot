@@ -5,10 +5,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Surface, Text } from "@cloudflare/kumo";
 import { PlusIcon, TrashIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import type { IncidentSummary } from "./incidents";
+import type { FindingCategory, IncidentSummary } from "./incidents";
 import {
   createErrorMessage,
   EMPTY_DRAFT,
+  CATEGORY_BADGE,
+  CATEGORY_TEXT,
   EVIDENCE_BADGE,
   evidenceKind,
   evidenceSummary,
@@ -411,6 +413,8 @@ export interface FindingView {
   summary: string;
   evidence: string;
   confidence: string;
+  /** Absent only in data from before categories existed. */
+  category?: FindingCategory;
   evidenceIds: string[];
 }
 
@@ -525,6 +529,9 @@ export function EvidencePanel({
               >
                 <div className="text-sm text-kumo-default">{f.summary}</div>
                 <div className="mt-1 flex flex-wrap items-center gap-1">
+                  <Badge variant={CATEGORY_BADGE[f.category ?? "observation"]}>
+                    {CATEGORY_TEXT[f.category ?? "observation"]}
+                  </Badge>
                   <Badge variant="secondary">{f.confidence} confidence</Badge>
                   {f.evidenceIds.map((id) => (
                     <EvidenceChip

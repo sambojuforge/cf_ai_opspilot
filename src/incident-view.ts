@@ -1,7 +1,13 @@
 /**
  * Pure helpers for the incident UI, kept out of React so they are unit-tested.
  */
-import type { Evidence, IncidentInput, Severity, Status } from "./incidents";
+import type {
+  Evidence,
+  FindingCategory,
+  IncidentInput,
+  Severity,
+  Status
+} from "./incidents";
 import { FIELD_LIMITS } from "./limits";
 import type { UsageSummary } from "./usage";
 
@@ -278,4 +284,21 @@ export const EVIDENCE_BADGE: Record<
   Rejected: "secondary",
   Failed: "error",
   "Timed out": "warning"
+};
+
+/** Badge colour per finding category: a hypothesis never looks like a fact. */
+export const CATEGORY_BADGE: Record<
+  FindingCategory,
+  "success" | "warning" | "secondary"
+> = {
+  observation: "success",
+  hypothesis: "warning",
+  ruled_out: "secondary"
+};
+
+/** How each category reads in the UI (matches the timeline wording). */
+export const CATEGORY_TEXT: Record<FindingCategory, string> = {
+  observation: "Observation",
+  hypothesis: "Possible cause (hypothesis)",
+  ruled_out: "Ruled out"
 };

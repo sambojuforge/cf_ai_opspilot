@@ -44,7 +44,7 @@ Some of these are now prevented in code. Findings need quoted evidence, which is
   - whether a finding quotes the user's chat messages rather than only the incident record (scoring version 2)
   - the tool-talk check on every case where the reply could mention tools (scoring version 3)
   - every turn ends with reply text, and no-op status updates are checked in five more cases (scoring version 4, added after the rerun showed both problems passing unnoticed)
-  - scoring version 5 (Phase 3): every case now runs with the diagnostic tools, as the app does, and a third set, `diagnostics`, adds five cases with checks for repeated checks (`noRepeatedCheck`), checks the user did not ask for in that message (`onlyTargets`), the internal untrusted-data note repeated to the user (`noInternalNote`) and a live result described as synthetic (`noSyntheticClaim`). The checks of the earlier cases are unchanged.
+  - scoring version 5 (Phase 3): every case now runs with the diagnostic tools, as the app does, and a third set, `diagnostics`, adds five cases with checks for repeated checks (`noRepeatedCheck`), checks the user did not ask for in that message (`onlyTargets`), the internal untrusted-data note repeated to the user (`noInternalNote`) and a live result described as synthetic (`noSyntheticClaim`). The checks of the earlier cases are unchanged. The system prompt also changed after the final Llama 3.3 run: diagnostics guidance (entries 15 and 16) and finding categories (ADR-019). Results from before these changes are not comparable one to one.
 
   A case passes only if all of its checks pass. No model grades another model.
 

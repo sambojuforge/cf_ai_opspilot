@@ -39,6 +39,10 @@ The app links evidence itself rather than trusting the model to cite IDs correct
 
 The **Evidence** panel (header button) lists every evidence record of the incident with its ID, tool, target, kind (Live, Cached, Synthetic, Rejected, Failed or Timed out), short result, measurement time in UTC, duration and origin, and the findings with the evidence IDs each one cites. It reads from the incident's own storage through `getIncident` after each turn.
 
+## Findings: observations, hypotheses and ruled-out causes
+
+Findings built on diagnostics carry a category (ADR-019): an **observation** states what the evidence shows; a **hypothesis** is a possible cause the evidence supports, at most medium confidence; **ruled out** is a cause the evidence excludes. Code refuses an observation that states a cause, a high-confidence hypothesis, and any finding that calls a cause confirmed. The Evidence panel shows hypotheses as "Possible cause (hypothesis)" in a different colour.
+
 ## Targets
 
 | Target                                                                     | DNS lookups | Where the query goes                                                    | Labelled                                      |

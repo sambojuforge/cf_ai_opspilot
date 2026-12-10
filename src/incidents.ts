@@ -27,6 +27,28 @@ export const CONFIDENCES = ["low", "medium", "high"] as const;
 export type Severity = (typeof SEVERITIES)[number];
 export type Status = (typeof STATUSES)[number];
 export type Confidence = (typeof CONFIDENCES)[number];
+
+/**
+ * What kind of finding it is (Phase 3):
+ * - observation: what the evidence shows, with no claim about causes
+ * - hypothesis: a possible cause the evidence supports, never confirmed
+ * - ruled_out: a cause the evidence excludes
+ */
+export const FINDING_CATEGORIES = [
+  "observation",
+  "hypothesis",
+  "ruled_out"
+] as const;
+export type FindingCategory = (typeof FINDING_CATEGORIES)[number];
+
+/**
+ * Wording that states a cause. Only hypotheses may say that, and none may
+ * say a cause is confirmed or proven: one check from one place can't show it.
+ */
+const CAUSAL_CLAIM =
+  /\broot[ -]?cause\b|\bcaused by\b|\bbecause of\b|\bdue to\b|\bresult(?:s|ed)? (?:of|from)\b/i;
+const CONFIRMED_CLAIM =
+  /\b(?:confirmed|proven|proved|definitely|certainly|verified)\b/i;
 export type Author = "user" | "agent";
 
 const text = (max: number) => z.string().trim().min(1).max(max);
@@ -138,6 +160,8 @@ export interface Finding {
   /** Exact quote of the user's words; empty when the finding rests on diagnostic evidence only. */
   evidence: string;
   confidence: Confidence;
+  /** Observation, hypothesis or ruled out; findings stored before categories are observations. */
+  category: FindingCategory;
   /** Set by the app, never by the model; null for findings stored before references existed. */
   source: EvidenceRef | null;
   /** Diagnostic evidence ids (EV-n) the finding cites, each checked by the app to exist in this incident. */
@@ -332,7 +356,13 @@ export const RecordFindingSchema = z.strictObject({
     .describe(
       "Ids of diagnostic results that support the finding, exactly as a tool returned them, such as EV-2."
     ),
-  confidence: z.enum(CONFIDENCES)
+  confidence: z.enum(CONFIDENCES),
+  category: z
+    .enum(FINDING_CATEGORIES)
+    .optional()
+    .describe(
+      "observation: what the evidence shows (default). hypothesis: a possible cause the evidence supports, at most medium confidence. ruled_out: a cause the evidence excludes."
+    )
 });
 
 interface ContextResult extends ToolResult {
@@ -403,6 +433,13 @@ export function incidentSnapshot(store: IncidentStore): ToolResult | null {
       .map(({ source: _source, ...finding }) => finding)
   });
 }
+
+/** How each category reads on the timeline and in the UI. */
+export const CATEGORY_LABELS: Record<FindingCategory, string> = {
+  observation: "Observation",
+  hypothesis: "Possible cause (hypothesis)",
+  ruled_out: "Ruled out"
+};
 
 /** Most evidence entries listed in the incident snapshot. */
 export const MAX_CONTEXT_EVIDENCE = 10;
@@ -504,6 +541,37 @@ export function toolHandlers(
         };
       }
 
+      // Categories are checked in code, so a guess can never be stored as a
+      // fact and no finding can claim a confirmed cause.
+      const category = parsed.data.category ?? "observation";
+      if (category === "hypothesis" && parsed.data.confidence === "high") {
+        return {
+          error: "hypothesis_confidence",
+          message:
+            "Not recorded. A hypothesis is a possible cause, so its confidence can be low or medium, never high. Record it again with lower confidence, or record what the evidence shows as an observation."
+        };
+      }
+      if (
+        CONFIRMED_CLAIM.test(parsed.data.summary) &&
+        category !== "observation"
+      ) {
+        return {
+          error: "confirmed_claim",
+          message:
+            "Not recorded. A finding can't call a cause confirmed or proven. Describe it as a possible cause."
+        };
+      }
+      if (
+        category === "observation" &&
+        CAUSAL_CLAIM.test(parsed.data.summary)
+      ) {
+        return {
+          error: "causal_claim_needs_hypothesis",
+          message:
+            "Not recorded. An observation states only what the evidence shows. A cause belongs in a finding with category hypothesis, at most medium confidence."
+        };
+      }
+
       // Diagnostic evidence must exist in this incident and be a check that
       // actually ran. Ids are checked against the app's own records, so a
       // made-up or mistyped id can never support a finding.
@@ -562,6 +630,7 @@ export function toolHandlers(
         summary: parsed.data.summary,
         evidence: quoteText,
         confidence: parsed.data.confidence,
+        category,
         source: source ? { kind: source.kind, id: source.id } : null,
         evidenceIds
       });
@@ -571,10 +640,10 @@ export function toolHandlers(
         at: now,
         author: "agent",
         kind: "finding",
-        text: `Finding (${parsed.data.confidence} confidence): ${parsed.data.summary}${cited}`,
+        text: `${CATEGORY_LABELS[category]} (${parsed.data.confidence} confidence): ${parsed.data.summary}${cited}`,
         evidenceId: evidenceIds[0] ?? null
       });
-      return { recorded: true, evidenceIds };
+      return { recorded: true, category, evidenceIds };
     },
 
     updateIncidentStatus(
@@ -661,7 +730,7 @@ export function incidentTools(
   return {
     recordFinding: tool({
       description:
-        "Record an investigation finding. Support it with evidence (an exact quote of something the user wrote in this chat), evidenceIds (ids such as EV-2 that a diagnostic tool returned in this incident), or both. The incident record does not count, unknown or refused evidence ids are rejected, and anything else is rejected. Never invent evidence, and do not record guesses or the reported symptom as findings: if you have no evidence yet, ask the user instead. Do not call this for greetings or messages without new incident information.",
+        "Record an investigation finding, with a category: observation for what the evidence shows (no causes), hypothesis for a possible cause the evidence supports (low or medium confidence, never called confirmed), ruled_out for a cause the evidence excludes. Support it with evidence (an exact quote of something the user wrote in this chat), evidenceIds (ids such as EV-2 that a diagnostic tool returned in this incident), or both. The incident record does not count, unknown or refused evidence ids are rejected, and anything else is rejected. Never invent evidence, and do not record guesses or the reported symptom as findings: if you have no evidence yet, ask the user instead. Do not call this for greetings or messages without new incident information.",
       inputSchema: RecordFindingSchema,
       execute: async (input) => handlers.recordFinding(input)
     }),
