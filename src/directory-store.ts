@@ -42,12 +42,19 @@ export class SqlDirectoryStore {
   }
 
   /** Adds a new incident unless the session already holds the maximum. */
-  add(summary: IncidentSummary): boolean {
-    const count = Number(
+  /** Whether the session may add another incident. */
+  hasRoom(): boolean {
+    return this.count() < MAX_INCIDENTS_PER_SESSION;
+  }
+
+  private count(): number {
+    return Number(
       this.sql.exec<Row>("SELECT COUNT(*) AS n FROM directory").one().n
     );
-    if (count >= MAX_INCIDENTS_PER_SESSION || this.has(summary.id))
-      return false;
+  }
+
+  add(summary: IncidentSummary): boolean {
+    if (!this.hasRoom() || this.has(summary.id)) return false;
     this.write(summary);
     return true;
   }

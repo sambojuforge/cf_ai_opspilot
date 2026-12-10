@@ -203,6 +203,9 @@ async function handleIncidents(
       const body = await readJson(request);
       const parsed = IncidentInputSchema.safeParse(body);
       if (!parsed.success) return deny(400, "invalid_input");
+      // A full session is refused before the app-wide counter is touched, so
+      // one session can't use up the global daily cap with refused requests.
+      if (!(await directory.hasRoom())) return deny(409, "incident_limit");
       const id = newIncidentId();
       const now = Math.floor(Date.now() / 1000);
       // The app-wide daily cap on new incidents, before anything is created.

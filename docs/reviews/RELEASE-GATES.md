@@ -71,7 +71,7 @@ Rehearsed in a clean copy without `.dev.vars` (2026-12-10): build, `check:dist` 
 2. Confirm the Worker has no `workers.dev` or preview URL, only the Custom Domain. The Custom Domain is attached in the dashboard, not in the repository; the configuration declares no routes, so a deploy should leave it attached. Run the deploy workflow a second time and confirm the domain is still attached.
 3. One short chat turn on a demo host, then compare the `model_call` log line with the Workers AI usage graph.
 4. Set `AI_PAUSED` with a tab open and confirm the next message gets the paused reply; set `NORMAL` again.
-5. Owner actions on the zone, if approved: one WAF rate-limiting rule on `/api/*` and `/agents/*`, and Bot Fight Mode (ADR-023).
+5. No zone changes besides the Custom Domain: the WAF rule and Bot Fight Mode are not used (ADR-024).
 
 ## Checks run
 
