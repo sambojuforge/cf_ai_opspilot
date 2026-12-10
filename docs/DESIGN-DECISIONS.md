@@ -234,6 +234,7 @@ Each record states context, options, decision and consequences. Dates are when t
   - **Regenerate only (D6 B).** Editing and a review mark come after submission.
 - **Alternatives considered:** the model writing the whole document (could invent facts); a model tool for generation (the model could start a costly call nobody asked for); Workers AI JSON mode (forced tool calls already passed the evaluation for Llama 3.3); a command denylist (misses new forms); repairing failing lines (would put words in the model's mouth).
 - **Consequences:** Documents are useful at zero cost and never contain an unconfirmed cause, an unknown evidence id or a command outside the list. The word-pattern checks can miss a cause written in other words, and a removed line can leave a section shorter or empty. The `knowledge` evaluation set measures how often the model follows the rules on its own.
+- **Update (2026-12-10, live check):** A live runbook draft named `example.com` throughout, because the runbook prompt asked for placeholder hosts. The guard now also drops any drafted line or command that names a hostname outside the incident (its target and the hosts it checked, with their subdomains and parent zones), and the prompt asks the model to name only the incident's own target. The mock model drafts with the incident's target. The `knowledge` evaluation counts such a removal as a rule failure.
 
 ## ADR-023: Mock mode, a client-side simulated demo, and tighter public limits (2026-12-10)
 
