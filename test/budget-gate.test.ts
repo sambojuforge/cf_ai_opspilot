@@ -126,6 +126,35 @@ describe("budget gate (mocked model, no inference)", () => {
     expect(session.store.remaining(NOON)).toBe(2_000);
   });
 
+  it("answers with the monthly message when the month is spent", async () => {
+    const session = ledger(2_000);
+    const store = new SqlUsageStore(memorySql(), 7_000, 10);
+    const global: BudgetLedger = {
+      reserve: async (id, n, now) => store.reserve(id, n, now),
+      settle: async (id, n) => store.settle(id, n)
+    };
+    const model = replyModel();
+    const { text } = await run(model, { session: session.port, global });
+    expect(model.doStreamCalls).toHaveLength(0);
+    expect(text).toBe(limitMessage("month", NOON));
+    expect(session.store.remaining(NOON)).toBe(2_000);
+  });
+
+  it("fails closed: no model call when a ledger can't be reached", async () => {
+    const session = ledger(2_000);
+    const broken: BudgetLedger = {
+      reserve: async () => {
+        throw new Error("storage unavailable");
+      },
+      settle: async () => undefined
+    };
+    const model = replyModel();
+    await run(model, { session: session.port, global: broken }).catch(
+      () => undefined
+    );
+    expect(model.doStreamCalls).toHaveLength(0);
+  });
+
   it("keeps the worst case charged when the model reports no usage", async () => {
     const session = ledger(2_000);
     const global = ledger(7_000);

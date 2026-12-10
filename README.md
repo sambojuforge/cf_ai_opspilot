@@ -18,6 +18,7 @@ It is an independent portfolio project for a Cloudflare engineering assignment. 
 - Findings by category: observation, hypothesis or ruled out. Code refuses causal claims in observations and confirmed claims in hypotheses, so a possible cause is never shown as a root cause ([ADR-019](docs/DESIGN-DECISIONS.md)).
 - Status and facts panel: the user sets status and severity and enters customer impact, affected services, confirmed root cause, mitigation and resolution. The model can't write these.
 - Incident reports built by code from the stored record, with no AI call: every value says where it came from, and anything not entered is reported as unknown. The newest 5 versions are kept; export as Markdown (escaped) or JSON, or copy to the clipboard ([ADR-020](docs/DESIGN-DECISIONS.md)).
+- Spend protection: a global monthly AI budget (90,000 Neurons, about $0.99) on top of the daily, session and per-reply budgets, no automatic retries, and an operator kill switch (`NORMAL`, `AI_PAUSED`, `MAINTENANCE`) set by a Worker variable ([ADR-021](docs/DESIGN-DECISIONS.md), [OPERATIONS](docs/OPERATIONS.md)).
 - Tests with a mocked model, so CI never calls Workers AI.
 - CI on every push: format, lint, typecheck, tests, build, dependency audit and a Gitleaks secret scan of the full history.
 

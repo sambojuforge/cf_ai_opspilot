@@ -36,6 +36,13 @@ import { MAX_CONTEXT_ENTRIES, MAX_PERSISTED_MESSAGES } from "./limits";
 import { resolveModel } from "./models";
 import { limitMessages } from "./model-request";
 import { fixedReply } from "./replies";
+import {
+  AI_PAUSED_REPLY,
+  allowsAI,
+  allowsDynamic,
+  MAINTENANCE_REPLY,
+  opsMode
+} from "./ops-mode";
 import { nowSeconds } from "./retention";
 import { GLOBAL_LEDGER_NAME } from "./usage-ledger";
 import {
@@ -47,6 +54,9 @@ import {
 
 /** WebSocket close code for a missing or deleted incident. */
 const CLOSE_NOT_FOUND = 4404;
+
+/** WebSocket close code while the app is in maintenance (kill switch). */
+const CLOSE_MAINTENANCE = 4503;
 
 export class IncidentAgent extends AIChatAgent<Env> {
   maxPersistedMessages = MAX_PERSISTED_MESSAGES;
@@ -63,6 +73,20 @@ export class IncidentAgent extends AIChatAgent<Env> {
   private get owner(): { sessionId: string; incidentId: string } {
     const [sessionId = "", incidentId = ""] = this.name.split(":");
     return { sessionId, incidentId };
+  }
+
+  /** The kill switch, read on every use (src/ops-mode.ts). */
+  private get mode() {
+    return opsMode(this.env.OPSPILOT_MODE);
+  }
+
+  /**
+   * Every user action checks the incident still exists and the app is not
+   * in maintenance, so an already open WebSocket can't keep working.
+   */
+  private requireActive(): void {
+    if (!allowsDynamic(this.mode)) throw new Error("maintenance");
+    if (!this.incident.active()) throw new Error("not_found");
   }
 
   private get incident(): IncidentLifecycle {
@@ -176,6 +200,10 @@ export class IncidentAgent extends AIChatAgent<Env> {
    * it when the session ends; reconnecting needs a valid cookie again.
    */
   async onConnect(connection: Connection, ctx: ConnectionContext) {
+    if (!allowsDynamic(this.mode)) {
+      connection.close(CLOSE_MAINTENANCE, "maintenance");
+      return;
+    }
     if (!this.incident.active()) {
       connection.close(CLOSE_NOT_FOUND, "not_found");
       return;
@@ -207,6 +235,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
   /** Incident record, timeline, findings and evidence for the UI. */
   @callable()
   getIncident() {
+    if (!allowsDynamic(this.mode)) throw new Error("maintenance");
     const incident = this.incident.active();
     if (!incident) return null;
     return {
@@ -224,7 +253,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
    */
   @callable()
   async setFacts(input: unknown) {
-    if (!this.incident.active()) throw new Error("not_found");
+    this.requireActive();
     const changed = setFacts(this.store, input, nowSeconds());
     if (changed.length > 0) await this.incident.touch();
     return { changed };
@@ -233,7 +262,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
   /** The user sets the status directly; the model can only propose. */
   @callable()
   async setStatus(status: unknown) {
-    if (!this.incident.active()) throw new Error("not_found");
+    this.requireActive();
     const incident = setStatusByUser(this.store, status, nowSeconds());
     await this.incident.touch();
     return summarize(incident);
@@ -241,7 +270,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
 
   @callable()
   async setSeverity(severity: unknown) {
-    if (!this.incident.active()) throw new Error("not_found");
+    this.requireActive();
     const incident = setSeverityByUser(this.store, severity, nowSeconds());
     await this.incident.touch();
     return summarize(incident);
@@ -253,7 +282,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
    */
   @callable()
   async generateReport() {
-    if (!this.incident.active()) throw new Error("not_found");
+    this.requireActive();
     const report = generateReport(this.store, nowSeconds());
     await this.incident.touch();
     return report;
@@ -261,7 +290,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
 
   @callable()
   getReport() {
-    if (!this.incident.active()) throw new Error("not_found");
+    this.requireActive();
     return latestReport(this.store);
   }
 
@@ -271,7 +300,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
    */
   @callable()
   async confirmResolution() {
-    if (!this.incident.active()) throw new Error("not_found");
+    this.requireActive();
     const incident = confirmResolution(this.store, nowSeconds());
     await this.incident.touch();
     return summarize(incident);
@@ -279,7 +308,7 @@ export class IncidentAgent extends AIChatAgent<Env> {
 
   @callable()
   async rejectResolution() {
-    if (!this.incident.active()) throw new Error("not_found");
+    this.requireActive();
     const incident = rejectResolution(this.store, nowSeconds());
     await this.incident.touch();
     return summarize(incident);
@@ -287,6 +316,10 @@ export class IncidentAgent extends AIChatAgent<Env> {
 
   async onChatMessage(_onFinish: unknown, options?: OnChatMessageOptions) {
     await this.closeExpiredConnections();
+    // Kill switch first: no message is counted and no model is called.
+    const mode = this.mode;
+    if (!allowsDynamic(mode)) return fixedReply(MAINTENANCE_REPLY);
+    if (!allowsAI(mode)) return fixedReply(AI_PAUSED_REPLY);
     if (!this.incident.active()) {
       return fixedReply(
         "This incident no longer exists. Open a new incident to continue."

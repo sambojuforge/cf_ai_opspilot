@@ -9,6 +9,11 @@ import {
   utcDay
 } from "../src/usage";
 import { memorySql } from "./support/sqlite";
+import {
+  GLOBAL_DAILY_NEURONS,
+  GLOBAL_MONTHLY_NEURONS,
+  SESSION_DAILY_NEURONS
+} from "../src/limits";
 
 // 2026-12-09T12:00:00Z
 const NOON = Date.UTC(2026, 11, 9, 12) / 1000;
@@ -34,7 +39,7 @@ describe("SqlUsageStore", () => {
     const store = new SqlUsageStore(memorySql(), 100);
     expect(store.reserve("a", 60, NOON).ok).toBe(true);
     const refused = store.reserve("b", 50, NOON);
-    expect(refused).toEqual({ ok: false, used: 60, limit: 100 });
+    expect(refused).toEqual({ ok: false, used: 60, limit: 100, scope: "day" });
     expect(store.reserve("c", 40, NOON).ok).toBe(true);
     expect(store.remaining(NOON)).toBe(0);
   });
@@ -85,6 +90,79 @@ describe("SqlUsageStore", () => {
     );
     expect(results.filter((r) => r.ok)).toHaveLength(3);
     expect(store.remaining(NOON)).toBe(1_000 - 3 * 265);
+  });
+});
+
+describe("SqlUsageStore monthly limit (global ledger)", () => {
+  // 2026-12-31T23:00:00Z and the next month.
+  const LAST_HOUR = Date.UTC(2026, 11, 31, 23) / 1000;
+  const NEXT_MONTH = LAST_HOUR + 7_200;
+
+  it("refuses past the month's total even with daily budget left", () => {
+    const store = new SqlUsageStore(memorySql(), 100, 150);
+    expect(store.reserve("a", 90, NOON).ok).toBe(true);
+    expect(store.reserve("b", 90, NEXT_DAY).ok).toBe(false);
+    expect(store.reserve("b", 90, NEXT_DAY)).toMatchObject({
+      ok: false,
+      scope: "month",
+      used: 90,
+      limit: 150
+    });
+    expect(store.reserve("c", 60, NEXT_DAY).ok).toBe(true);
+    expect(store.remainingThisMonth(NEXT_DAY)).toBe(0);
+  });
+
+  it("settles into the month: releases the unused part, adds overruns", () => {
+    const store = new SqlUsageStore(memorySql(), 1_000, 1_000);
+    store.reserve("a", 500, NOON);
+    store.settle("a", 100);
+    expect(store.usedThisMonth(NOON)).toBe(100);
+    store.reserve("b", 100, NOON);
+    store.settle("b", 300);
+    expect(store.usedThisMonth(NOON)).toBe(400);
+    // A second settle changes nothing.
+    store.settle("b", 0);
+    expect(store.usedThisMonth(NOON)).toBe(400);
+  });
+
+  it("keeps earlier days in the month after the daily rows are pruned", () => {
+    const store = new SqlUsageStore(memorySql(), 100, 1_000);
+    store.reserve("a", 80, NOON);
+    store.settle("a", 80);
+    store.reserve("b", 10, NEXT_DAY);
+    expect(store.usedThisMonth(NEXT_DAY)).toBe(90);
+    expect(store.remaining(NEXT_DAY)).toBe(90);
+  });
+
+  it("an unsettled reservation stays charged to the month", () => {
+    const store = new SqlUsageStore(memorySql(), 100, 1_000);
+    store.reserve("a", 100, NOON);
+    store.reserve("b", 1, NEXT_DAY);
+    expect(store.usedThisMonth(NEXT_DAY)).toBe(101);
+  });
+
+  it("resets on the first of the month (UTC)", () => {
+    const store = new SqlUsageStore(memorySql(), 1_000, 100);
+    expect(store.reserve("a", 100, LAST_HOUR).ok).toBe(true);
+    expect(store.reserve("b", 1, LAST_HOUR).ok).toBe(false);
+    expect(store.reserve("b", 100, NEXT_MONTH).ok).toBe(true);
+  });
+
+  it("concurrent reservations cannot overspend the month", async () => {
+    const store = new SqlUsageStore(memorySql(), 10_000, 500);
+    const results = await Promise.all(
+      Array.from({ length: 20 }, (_, i) =>
+        Promise.resolve().then(() => store.reserve(`r${i}`, 100, NOON))
+      )
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(5);
+    expect(store.usedThisMonth(NOON)).toBe(500);
+  });
+
+  it("the app's monthly budget is at most $1 of Workers AI", () => {
+    expect((GLOBAL_MONTHLY_NEURONS / 1_000) * 0.011).toBeLessThanOrEqual(1);
+    expect(GLOBAL_DAILY_NEURONS).toBe(7_000);
+    expect(SESSION_DAILY_NEURONS).toBe(2_000);
   });
 });
 

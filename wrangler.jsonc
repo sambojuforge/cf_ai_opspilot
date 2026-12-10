@@ -72,7 +72,10 @@
   // The Workers AI model, by its key in src/models.ts. Changing it changes
   // cost and behavior: evaluate first (docs/MODEL-EVALUATION.md).
   "vars": {
-    "OPSPILOT_MODEL": "llama-3.3"
+    "OPSPILOT_MODEL": "llama-3.3",
+    // Kill switch (src/ops-mode.ts): NORMAL, AI_PAUSED or MAINTENANCE.
+    // Any other value is treated as MAINTENANCE. See docs/OPERATIONS.md.
+    "OPSPILOT_MODE": "NORMAL"
   }
   /**
    * Smart Placement

@@ -19,17 +19,18 @@ No separate monitoring service is used (ADR-011).
 
 Every limit ends in a plain message. None is an error page.
 
-| Limit                   | Value                                                                                | What the user sees                                                               |
-| ----------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| Message rate            | 1 message every 3 seconds, 20 a day per session                                      | "Please wait N seconds…" or "You've reached this session's daily message limit…" |
-| Per-reply Neurons       | 1,000                                                                                | "I've reached the usage limit for a single reply…"                               |
-| Session Neurons         | 2,000 a day                                                                          | "You've reached this session's daily AI usage limit…"                            |
-| Global Neurons          | 7,000 a day                                                                          | "The demo has reached its daily AI usage limit for everyone…"                    |
-| Input size              | 6,000 estimated tokens. Older messages are dropped first                             | Only when even the latest message doesn't fit: "This conversation is too long…"  |
-| Diagnostics per message | 3 DNS lookups, 2 HTTP checks, 24 requests, 20 seconds                                | The model is told "Not checked: …" and answers with the evidence it has          |
-| Diagnostics per day     | 40 per session, 1,000 for the app, and 10 an hour or 50 a day for the portfolio site | Same, with the matching reason                                                   |
-| Incidents               | 20 per session, 30 tool calls per incident                                           | A form error, or a tool refusal                                                  |
-| Reports                 | One every 10 seconds per incident, newest 5 kept                                     | "A report was just generated. Wait a few seconds…"                               |
+| Limit                   | Value                                                                                | What the user sees                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Message rate            | 1 message every 3 seconds, 20 a day per session                                      | "Please wait N seconds…" or "You've reached this session's daily message limit…"        |
+| Per-reply Neurons       | 1,000                                                                                | "I've reached the usage limit for a single reply…"                                      |
+| Session Neurons         | 2,000 a day                                                                          | "You've reached this session's daily AI usage limit…"                                   |
+| Global Neurons          | 7,000 a day                                                                          | "The demo has reached its daily AI usage limit for everyone…"                           |
+| Monthly Neurons         | 90,000 per UTC month for the whole app                                               | "The demo has reached its monthly AI usage limit…" Everything except chat keeps working |
+| Input size              | 6,000 estimated tokens. Older messages are dropped first                             | Only when even the latest message doesn't fit: "This conversation is too long…"         |
+| Diagnostics per message | 3 DNS lookups, 2 HTTP checks, 24 requests, 20 seconds                                | The model is told "Not checked: …" and answers with the evidence it has                 |
+| Diagnostics per day     | 40 per session, 1,000 for the app, and 10 an hour or 50 a day for the portfolio site | Same, with the matching reason                                                          |
+| Incidents               | 20 per session, 30 tool calls per incident                                           | A form error, or a tool refusal                                                         |
+| Reports                 | One every 10 seconds per incident, newest 5 kept                                     | "A report was just generated. Wait a few seconds…"                                      |
 
 All values are in `src/limits.ts` and [COSTS.md](COSTS.md).
 
@@ -45,6 +46,26 @@ All values are in `src/limits.ts` and [COSTS.md](COSTS.md).
 | Every check says "Not checked: limit reached"    | The hourly, daily or per-message cap was hit                                                     | Wait for the window to pass. Cached portfolio results (5 minutes) are reused and labelled cached                                                                              |
 | "Connected" never shows, or the app returns 403  | The session cookie is missing or expired, or the origin doesn't match                            | Reload. Locally, use Chrome on `http://127.0.0.1:5173`: Safari drops the `Secure` cookie on plain HTTP (ADR-013, prompt entry 10)                                             |
 | An incident disappeared                          | It was idle for 7 days, the session reached 30 days, or it was deleted                           | Expected ([DATA-RETENTION](DATA-RETENTION.md)). Deleted data is not recoverable through the app                                                                               |
+
+## Kill switch
+
+The operating mode is the Worker variable `OPSPILOT_MODE` (`src/ops-mode.ts`, ADR-021). Only someone with access to the Cloudflare account can change it. The app has no admin endpoint and no admin page.
+
+| Mode                      | What happens                                                                                                                                                                                                                                                    |
+| ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `NORMAL`                  | Everything works within the usual limits                                                                                                                                                                                                                        |
+| `AI_PAUSED`               | Chat answers "The AI assistant is paused…" and makes no model call, so no diagnostics run. No message is counted. Incidents, status, facts and reports still work                                                                                               |
+| `MAINTENANCE`             | Every `/api/*` and `/agents/*` request gets `503 {"error":"maintenance"}` with `Retry-After: 300`. The page shows a maintenance message. Open WebSockets are closed when the agents restart, and the agents refuse new ones. Retention cleanup alarms still run |
+| Anything else, or missing | Treated as `MAINTENANCE` (fail closed)                                                                                                                                                                                                                          |
+
+**Emergency shutdown** _(at release)_:
+
+1. In the Cloudflare dashboard, open Workers & Pages, then `cloudflare-opspilot-ai`, then Settings, then Variables and Secrets. Set `OPSPILOT_MODE` to `AI_PAUSED` or `MAINTENANCE`, then save and deploy. This deploys the new setting without a code build. Durable Objects restart on the new version, which closes open WebSockets.
+2. Check it: `curl -sI [REDACTED — PRODUCTION URL]/api/session` should return `503` in maintenance.
+3. If the Worker itself must stop serving, remove the Custom Domain under Settings, then Domains & Routes. Removing it changes the domain's DNS record, so it is an owner action. The Worker has no `workers.dev` or preview URL, so it then has no public address.
+4. Last resort: the Workers and Durable Objects spending limits ($1 each, automatic blocking) stop all invocations once reached.
+
+**Recovery:** find the cause in Workers Logs and the Workers AI usage graph. Fix it on `dev`, then release through the normal process. Set `OPSPILOT_MODE` back to `NORMAL`. Keep `wrangler.jsonc` at `NORMAL`, because a deploy from the repository sets the variable to the value in that file. During an incident, deploy only after deciding the mode.
 
 ## Storage failures
 
@@ -62,4 +83,10 @@ The procedure is in [DEVELOPMENT-WORKFLOW](DEVELOPMENT-WORKFLOW.md). In short:
 
 ## Cost and usage
 
-The target is $0 a month on the Workers Free plan ([COSTS](COSTS.md), ADR-011). The app's caps sit below the Free allowances, so a busy day ends in a limit message, not a bill. Model evaluations use the same account allowance: each run is limited to 5,000 Neurons and is refused when less than 3,000 is left.
+Since 2026-12-10 the account is on Workers Paid. The target is about $10 a month: $5 for the subscription, then $1 each for Workers, Durable Objects and Workers AI usage, plus $2 in reserve ([COSTS](COSTS.md)). The controls are:
+
+- Spending limits with automatic blocking: $1 for Workers and $1 for Durable Objects, with emails at $0.50 and $0.80. These are set in the dashboard.
+- The app's own monthly AI budget of 90,000 Neurons, about $0.99.
+- Account budget alerts at $1, $3 and $5. These only notify.
+
+Model evaluations share the account's Workers AI usage but not the app's budget. Each run is limited to 5,000 Neurons, and anything past the free allowance comes from the owner's authorized 50,000-Neuron evaluation allowance, which is tracked in [MODEL-EVALUATION](MODEL-EVALUATION.md).

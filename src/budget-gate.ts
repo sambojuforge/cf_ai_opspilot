@@ -41,7 +41,7 @@ export interface BudgetLedger {
   settle(id: string, neurons: number): Promise<void>;
 }
 
-export type LimitReason = "input" | "turn" | "session" | "global";
+export type LimitReason = "input" | "turn" | "session" | "global" | "month";
 
 export interface GateOptions {
   session: BudgetLedger;
@@ -70,6 +70,8 @@ export function limitMessage(reason: LimitReason, now: number): string {
       return `You've reached this session's daily AI usage limit. ${reset}`;
     case "global":
       return `The demo has reached its daily AI usage limit for everyone. ${reset}`;
+    case "month":
+      return "The demo has reached its monthly AI usage limit, so the assistant can't reply until next month. Your incidents, facts and reports stay available.";
   }
 }
 
@@ -207,7 +209,9 @@ export function budgetGate(options: GateOptions): LanguageModelMiddleware {
       const global = await options.global.reserve(id, reserved, now);
       if (!global.ok) {
         await options.session.settle(id, 0);
-        return fixedStream(limitMessage("global", now));
+        return fixedStream(
+          limitMessage(global.scope === "month" ? "month" : "global", now)
+        );
       }
       turnRemaining -= reserved;
 

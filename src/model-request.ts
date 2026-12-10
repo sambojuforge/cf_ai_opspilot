@@ -29,7 +29,11 @@ export function limitMessages(messages: UIMessage[]): UIMessage[] {
 
 /** Settings applied to every model call. */
 export const modelCallSettings = {
-  maxOutputTokens: MAX_OUTPUT_TOKENS
+  maxOutputTokens: MAX_OUTPUT_TOKENS,
+  // No automatic retries: a failed model call is not repeated behind the
+  // user's back, so an outage or a shutdown never multiplies calls. Each
+  // call that does run is reserved and counted by the budget gate.
+  maxRetries: 0
 } as const;
 
 export const SYSTEM_PROMPT = `You are OpsPilot AI, an assistant that helps engineers investigate one website or infrastructure incident at a time.

@@ -4,6 +4,22 @@
 
 Prices and limits below were checked on **2026-12-09** against the linked official pages. Re-check before relying on them.
 
+## Workers Paid plan (from 2026-12-10)
+
+The owner moved the account to Workers Paid on 2026-12-10 (prompt entry 20), so development no longer waits for the daily free Neurons. This supersedes the $0 Free-plan target of ADR-011. The sections below about the Free plan are kept for history and still describe the app's own daily budgets, which have not changed.
+
+| Item                                                                                   | Target per month | Control                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------- | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Workers Paid subscription                                                              | $5               | Fixed                                                                                                                                                                                              |
+| Workers usage (10M requests and 30M CPU ms included; $0.30 per extra million requests) | $1               | Dashboard spending limit $1 with automatic blocking; emails at $0.50 and $0.80                                                                                                                     |
+| Durable Objects usage (1M requests, 400,000 GB-s and 5 GB-month of SQLite included)    | $1               | Dashboard spending limit $1 with automatic blocking; emails at $0.50 and $0.80                                                                                                                     |
+| Workers AI ($0.011 per 1,000 Neurons after 10,000 a day)                               | $1               | The app's monthly budget of 90,000 Neurons (about $0.99 even if none were free), plus the daily 7,000, per-session 2,000 and per-reply 1,000 budgets. Not covered by the dashboard spending limits |
+| Contingency                                                                            | $2               | Account budget alerts at $1, $3 and $5 (notification only)                                                                                                                                         |
+
+These are targets, not guaranteed caps. Cloudflare's own documentation says spending limits are not instantaneous and don't guarantee a maximum invoice. AI Gateway's spend controls are estimates that allow requests when spend can't be read (ADR-021). Development and evaluation use the same Workers AI account but not the app's budget. Evaluations have their own allowance of at most 50,000 extra Neurons (about $0.55), tracked in [MODEL-EVALUATION.md](MODEL-EVALUATION.md#paid-allowance-used).
+
+Prices checked 2026-12-10: [Workers AI pricing](https://developers.cloudflare.com/workers-ai/platform/pricing/), [Workers pricing](https://developers.cloudflare.com/workers/platform/pricing/), [spending limits](https://developers.cloudflare.com/billing/manage/spend-management/), [AI Gateway policies](https://developers.cloudflare.com/ai-gateway/features/policies/).
+
 ## Free-plan allowances that matter
 
 | Service                               | Free allowance                                                                                | What happens at the limit                                   | Source                                                                                                                      |

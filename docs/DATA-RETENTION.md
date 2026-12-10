@@ -17,6 +17,7 @@ OpsPilot AI uses anonymous sessions and synthetic incident data. It keeps that d
 | Incident index (id, title, severity, status, last update)                                    | The session's SessionDirectory (Durable Object SQLite)           |
 | Usage counters (today's reservation ids and Neuron counts, message count, last message time) | The session's SessionDirectory. Only the current UTC day is kept |
 | Global usage counters (random reservation ids and Neuron counts, no session ids)             | The app's single UsageLedger. Only the current UTC day is kept   |
+| Global monthly Neuron totals (one number per month, no ids)                                  | The app's single UsageLedger. The current and previous month     |
 | Session cookie                                                                               | The browser only. The server stores no session table.            |
 
 ## Automatic deletion

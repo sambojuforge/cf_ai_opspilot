@@ -1,6 +1,7 @@
 /**
  * UsageLedger: one instance for the whole app, named "global". Holds the
- * global daily Neuron budget (GLOBAL_DAILY_NEURONS), and the global
+ * global daily and monthly Neuron budgets (GLOBAL_DAILY_NEURONS,
+ * GLOBAL_MONTHLY_NEURONS), and the global
  * diagnostic limits and portfolio result cache (Phase 3, ADR-016). Never
  * routable from a browser; only IncidentAgents reach it, through internal
  * stubs. Stores only random reservation ids, day keys, counts, event times
@@ -13,7 +14,11 @@ import {
   globalRules,
   SqlDiagnosticCounters
 } from "./diagnostics/counters";
-import { DIAGNOSTIC_LIMITS, GLOBAL_DAILY_NEURONS } from "./limits";
+import {
+  DIAGNOSTIC_LIMITS,
+  GLOBAL_DAILY_NEURONS,
+  GLOBAL_MONTHLY_NEURONS
+} from "./limits";
 import { nowSeconds } from "./retention";
 import { type Reservation, SqlUsageStore } from "./usage";
 
@@ -25,7 +30,8 @@ export class UsageLedger extends Agent<Env> {
   private get store(): SqlUsageStore {
     this.storeInstance ??= new SqlUsageStore(
       this.ctx.storage.sql,
-      GLOBAL_DAILY_NEURONS
+      GLOBAL_DAILY_NEURONS,
+      GLOBAL_MONTHLY_NEURONS
     );
     return this.storeInstance;
   }
@@ -71,7 +77,12 @@ export class UsageLedger extends Agent<Env> {
     this.store.settle(id, neurons);
   }
 
+  /** Neurons left for the app now: the smaller of today's and this month's. */
   remaining(): number {
-    return this.store.remaining(nowSeconds());
+    const now = nowSeconds();
+    return Math.min(
+      this.store.remaining(now),
+      this.store.remainingThisMonth(now)
+    );
   }
 }

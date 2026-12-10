@@ -28,6 +28,7 @@ import {
   STATUS_LABELS
 } from "./incident-view";
 import type { IncidentReport } from "./report";
+import { MAINTENANCE_REPLY } from "./ops-mode";
 import {
   Badge,
   Button,
@@ -808,17 +809,23 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
   );
 }
 
-function useSession(): { sessionId: string | null; failed: boolean } {
+function useSession(): {
+  sessionId: string | null;
+  failed: boolean;
+  maintenance: boolean;
+} {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  const [maintenance, setMaintenance] = useState(false);
   useEffect(() => {
     let cancelled = false;
     fetch("/api/session", { credentials: "same-origin" })
-      .then((response) =>
-        response.ok
+      .then((response) => {
+        if (response.status === 503 && !cancelled) setMaintenance(true);
+        return response.ok
           ? (response.json() as Promise<{ sessionId: string }>)
-          : Promise.reject(new Error("session"))
-      )
+          : Promise.reject(new Error("session"));
+      })
       .then((data) => {
         if (!cancelled) setSessionId(data.sessionId);
       })
@@ -829,13 +836,13 @@ function useSession(): { sessionId: string | null; failed: boolean } {
       cancelled = true;
     };
   }, []);
-  return { sessionId, failed };
+  return { sessionId, failed, maintenance };
 }
 
 const centered = "flex items-center justify-center h-screen text-kumo-inactive";
 
 export default function App() {
-  const { sessionId, failed } = useSession();
+  const { sessionId, failed, maintenance } = useSession();
   const incidents = useIncidents(sessionId);
   const usage = useUsage(sessionId);
   const [creating, setCreating] = useState(false);
@@ -846,6 +853,9 @@ export default function App() {
     refreshUsage();
   }, [refreshIncidents, refreshUsage]);
 
+  if (maintenance) {
+    return <div className={centered}>{MAINTENANCE_REPLY}</div>;
+  }
   if (failed || incidents.failed) {
     return (
       <div className={centered}>

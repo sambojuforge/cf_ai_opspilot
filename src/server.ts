@@ -26,6 +26,11 @@ import {
   verifySession
 } from "./session";
 import { GLOBAL_LEDGER_NAME } from "./usage-ledger";
+import {
+  allowsDynamic,
+  MAINTENANCE_RETRY_AFTER_SECONDS,
+  opsMode
+} from "./ops-mode";
 import { nextUtcMidnight, type UsageSummary } from "./usage";
 import {
   GLOBAL_DAILY_NEURONS,
@@ -60,6 +65,20 @@ export default {
     }
 
     const url = new URL(request.url);
+    // Kill switch: in maintenance (or with an unreadable mode), no API or
+    // agent work happens at all, before any cookie or storage is touched.
+    if (!allowsDynamic(opsMode(env.OPSPILOT_MODE))) {
+      return Response.json(
+        { error: "maintenance" },
+        {
+          status: 503,
+          headers: {
+            ...JSON_HEADERS,
+            "Retry-After": String(MAINTENANCE_RETRY_AFTER_SECONDS)
+          }
+        }
+      );
+    }
     const now = Math.floor(Date.now() / 1000);
     const cookie = readCookie(request, SESSION_COOKIE_NAME);
     const session = cookie ? await verifySession(cookie, secret, now) : null;

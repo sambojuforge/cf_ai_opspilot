@@ -81,6 +81,14 @@ export const CHARS_PER_TOKEN_ESTIMATE = 3;
 /** Neurons the whole app may use per UTC day (the free allowance is 10,000). */
 export const GLOBAL_DAILY_NEURONS = 7_000;
 
+/**
+ * Neurons the whole app may use per UTC month (prompt entry 20: a
+ * conservative monthly AI budget). At $0.011 per 1,000 Neurons, 90,000 is
+ * $0.99 even if none of it fell within the daily free allowance, so the
+ * app alone can't pass the $1 monthly Workers AI target.
+ */
+export const GLOBAL_MONTHLY_NEURONS = 90_000;
+
 /** Neurons one session may use per UTC day. */
 export const SESSION_DAILY_NEURONS = 2_000;
 
