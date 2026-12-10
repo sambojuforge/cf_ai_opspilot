@@ -1,10 +1,10 @@
 # Public-readiness review
 
-| Field           | Value                                                                                                                   |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Date            | 2026-12-10                                                                                                              |
-| Commit reviewed | `ef71b33` on `dev` (26 commits, 152 tracked files)                                                                      |
-| Required by     | Security policy: a written review before any change of repository visibility                                            |
+| Field           | Value                                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------------------- |
+| Date            | 2026-12-10                                                                                                          |
+| Commit reviewed | `ef71b33` on `dev` (26 commits, 152 tracked files)                                                                  |
+| Required by     | Security policy: a written review before any change of repository visibility                                        |
 | Result          | F1 to F7 resolved; see the updates below. The public repository is `cf_ai_opspilot`; this repository stays private. |
 
 The repository is private. This review changes nothing. Making it public needs the owner's explicit approval.
@@ -86,19 +86,19 @@ Deployment from the public repository is impossible by configuration: `deploy.ym
 
 Export: `main` and `dev` only, 44 commits, built with `git filter-repo` from the private `main` (`80a70d9`, after pull request 6) and `dev`. Both branch trees are byte-identical to the private ones. Commit authors, dates, the merge graph and every message line are unchanged except the removed `Claude-Session:` lines; all 20 AI co-author lines are kept.
 
-| Check | Result |
-| --- | --- |
-| Repository | `sambojuforge/cf_ai_opspilot`, created new (not a fork), private, wiki off, description only, no homepage |
-| Refs pushed | `main` and `dev` with explicit refspecs; no tags, no releases |
-| Restricted names and session links, all commits and messages | 0 matches |
-| Hosting details | No cloud hostnames, bucket names or origin addresses; IPs are documentation ranges, public resolvers and one fake test fixture |
-| Gitleaks, full history | No leaks |
-| Format, lint, types; tests; build | Pass; 400 tests; build passes |
-| Mock run from the export, no account | Page and session answer 200; no inference |
-| Secrets, variables, environments | None |
-| Actions | Default workflow permissions read-only; cannot approve pull requests; CI on `main` passed |
-| Deploy workflow in the public repository | Started by hand once: job skipped by the repository guard |
-| Production | Unchanged and answering (no deploy, no setting changed) |
+| Check                                                        | Result                                                                                                                         |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| Repository                                                   | `sambojuforge/cf_ai_opspilot`, created new (not a fork), private, wiki off, description only, no homepage                      |
+| Refs pushed                                                  | `main` and `dev` with explicit refspecs; no tags, no releases                                                                  |
+| Restricted names and session links, all commits and messages | 0 matches                                                                                                                      |
+| Hosting details                                              | No cloud hostnames, bucket names or origin addresses; IPs are documentation ranges, public resolvers and one fake test fixture |
+| Gitleaks, full history                                       | No leaks                                                                                                                       |
+| Format, lint, types; tests; build                            | Pass; 400 tests; build passes                                                                                                  |
+| Mock run from the export, no account                         | Page and session answer 200; no inference                                                                                      |
+| Secrets, variables, environments                             | None                                                                                                                           |
+| Actions                                                      | Default workflow permissions read-only; cannot approve pull requests; CI on `main` passed                                      |
+| Deploy workflow in the public repository                     | Started by hand once: job skipped by the repository guard                                                                      |
+| Production                                                   | Unchanged and answering (no deploy, no setting changed)                                                                        |
 
 Dependabot opened three pull requests in the new repository right after the push. They are new commits on the sanitized `dev` (dependency bumps), not transferred history.
 
