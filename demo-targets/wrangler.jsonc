@@ -1,0 +1,15 @@
+/**
+ * The synthetic demo-target Worker (Phase 3, ADR-017). It is reached only
+ * through the DEMO_TARGETS service binding of the main Worker. In local
+ * development Vite runs it as an auxiliary Worker in the same session, and
+ * it has no URL of its own. Everything it returns is synthetic.
+ */
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "opspilot-demo-targets",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-06-11",
+  // No public URL, ever: reachable only through the service binding.
+  "workers_dev": false,
+  "preview_urls": false
+}

@@ -1,0 +1,4 @@
+# The production app is unlisted (prompt entry 23): ask search engines not to
+# index any static page. Worker responses set the same header in src/server.ts.
+/*
+  X-Robots-Tag: noindex, nofollow

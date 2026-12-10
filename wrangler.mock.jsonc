@@ -1,0 +1,106 @@
+/**
+ * Mock mode (ADR-023): the same app with no Workers AI binding, so it runs
+ * with no Cloudflare account, no login and no inference charges. Used only
+ * by `npm run dev:mock`. Every reply and draft comes from the scripted mock
+ * model (src/mock-model.ts) and is labelled as simulated.
+ *
+ * Keep it identical to wrangler.jsonc except: no "ai" binding, and
+ * OPSPILOT_MODEL = "mock". A test (test/mock-mode.test.ts) checks this.
+ * Never deploy with this file.
+ */
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cloudflare-opspilot-ai",
+  "main": "src/server.ts",
+  "compatibility_date": "2026-06-11",
+  "compatibility_flags": ["nodejs_compat"],
+  // Release rule (ADR-008): production is served only from the approved
+  // Custom Domain, set at the first approved release. No workers.dev URL and
+  // no preview URLs, so no other public address ever exists for this Worker.
+  "workers_dev": false,
+  "preview_urls": false,
+  // No "ai" binding: nothing here can reach Workers AI.
+  "assets": {
+    "directory": "./public",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/agents/*", "/api/*"]
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "class_name": "IncidentAgent",
+        "name": "IncidentAgent"
+      },
+      {
+        "class_name": "SessionDirectory",
+        "name": "SessionDirectory"
+      },
+      {
+        "class_name": "UsageLedger",
+        "name": "UsageLedger"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "new_sqlite_classes": ["ChatAgent"],
+      "tag": "v1"
+    },
+    {
+      // Phase 2: replace the starter's ChatAgent (approved; only local test
+      // conversations existed, nothing was deployed).
+      "deleted_classes": ["ChatAgent"],
+      "new_sqlite_classes": ["IncidentAgent", "SessionDirectory"],
+      "tag": "v2"
+    },
+    {
+      // Phase 2, commit 3: the global daily Neuron budget (ADR-014).
+      "new_sqlite_classes": ["UsageLedger"],
+      "tag": "v3"
+    }
+  ],
+  // Phase 3: the synthetic demo-target Worker (demo-targets/), reached only
+  // through this service binding. In local development Vite runs it in the
+  // same session as an auxiliary Worker; it has no public URL (ADR-017).
+  "services": [
+    {
+      "binding": "DEMO_TARGETS",
+      "service": "opspilot-demo-targets"
+    }
+  ],
+  "observability": {
+    "enabled": true
+  },
+  "upload_source_maps": true,
+  // The Workers AI model, by its key in src/models.ts. Changing it changes
+  // cost and behavior: evaluate first (docs/MODEL-EVALUATION.md).
+  "vars": {
+    "OPSPILOT_MODEL": "mock",
+    // Kill switch (src/ops-mode.ts): NORMAL, AI_PAUSED or MAINTENANCE.
+    // Any other value is treated as MAINTENANCE. See docs/OPERATIONS.md.
+    "OPSPILOT_MODE": "NORMAL"
+  }
+  /**
+   * Smart Placement
+   * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
+   */
+  // "placement": {  "mode": "smart" }
+  /**
+   * Bindings
+   * Bindings allow your Worker to interact with resources on the Cloudflare Developer Platform, including
+   * databases, object storage, AI inference, real-time communication and more.
+   * https://developers.cloudflare.com/workers/runtime-apis/bindings/
+   */
+  /**
+   * Environment Variables
+   * https://developers.cloudflare.com/workers/wrangler/configuration/#environment-variables
+   * Note: Use secrets to store sensitive data.
+   * https://developers.cloudflare.com/workers/configuration/secrets/
+   */
+  // "vars": {  "MY_VARIABLE": "production_value" }
+  /**
+   * Service Bindings (communicate between multiple Workers)
+   * https://developers.cloudflare.com/workers/wrangler/configuration/#service-bindings
+   */
+  // "services": [  {   "binding": "MY_SERVICE",   "service": "my-service"  } ]
+}

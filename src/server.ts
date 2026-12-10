@@ -1,214 +1,320 @@
-import { createWorkersAI } from "workers-ai-provider";
-import { callable, routeAgentRequest, type Schedule } from "agents";
-import { getSchedulePrompt, scheduleSchema } from "agents/schedule";
-import { AIChatAgent, type OnChatMessageOptions } from "@cloudflare/ai-chat";
+import { getAgentByName, routeAgentRequest } from "agents";
+import { MOCK_MODEL_KEY } from "./mock-model";
 import {
-  convertToModelMessages,
-  pruneMessages,
-  stepCountIs,
-  streamText,
-  tool
-} from "ai";
-import { z } from "zod";
+  agentName,
+  authorizeAgent,
+  isSameOrigin,
+  needsOriginCheck
+} from "./guard";
+import {
+  deleteAllIncidents,
+  deleteIncident,
+  type DeletionPorts
+} from "./deletion";
+import { IncidentInputSchema, isIncidentId, newIncidentId } from "./incidents";
+import { stripSessionHeaders, withSessionHeaders } from "./session-binding";
+import {
+  assertSecret,
+  newSessionId,
+  readCookie,
+  SESSION_COOKIE_NAME,
+  needsRefresh,
+  type Session,
+  sessionCookieHeader,
+  sessionEndsAt,
+  sessionExpiresAt,
+  signSession,
+  verifySession
+} from "./session";
+import { GLOBAL_LEDGER_NAME } from "./usage-ledger";
+import {
+  allowsAI,
+  allowsDynamic,
+  MAINTENANCE_RETRY_AFTER_SECONDS,
+  opsMode
+} from "./ops-mode";
+import { nextUtcMidnight, type UsageSummary } from "./usage";
+import {
+  GLOBAL_DAILY_NEURONS,
+  SESSION_DAILY_MESSAGES,
+  SESSION_DAILY_NEURONS
+} from "./limits";
 
-export class ChatAgent extends AIChatAgent<Env> {
-  maxPersistedMessages = 100;
-  chatRecovery = true;
-  // Wait for MCP connections to be re-established after hibernation before
-  // processing a message, so MCP tools aren't intermittently missing.
-  waitForMcpConnections = true;
+export { IncidentAgent } from "./incident-agent";
+export { SessionDirectory } from "./session-directory";
+export { UsageLedger } from "./usage-ledger";
 
-  onStart() {
-    // Configure OAuth popup behavior for MCP servers that require authentication
-    this.mcp.configureOAuthCallback({
-      customHandler: (result) => {
-        if (result.authSuccess) {
-          return new Response("<script>window.close();</script>", {
-            headers: { "content-type": "text/html" },
-            status: 200
-          });
-        }
-        return new Response(
-          `Authentication Failed: ${result.authError || "Unknown error"}`,
-          { headers: { "content-type": "text/plain" }, status: 400 }
-        );
-      }
-    });
-  }
+/** Largest accepted JSON body for incident creation, in bytes. */
+const MAX_BODY_BYTES = 8_192;
 
-  @callable()
-  async addServer(name: string, url: string) {
-    return await this.addMcpServer(name, url);
-  }
+const JSON_HEADERS = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+  // The app is unlisted (prompt entry 23); static assets get the same header
+  // from public/_headers.
+  "X-Robots-Tag": "noindex, nofollow"
+};
 
-  @callable()
-  async removeServer(serverId: string) {
-    await this.removeMcpServer(serverId);
-  }
-
-  async onChatMessage(_onFinish: unknown, options?: OnChatMessageOptions) {
-    const mcpTools = this.mcp.getAITools();
-    const workersai = createWorkersAI({ binding: this.env.AI });
-
-    const result = streamText({
-      model: workersai("@cf/google/gemma-4-26b-a4b-it", {
-        sessionAffinity: this.sessionAffinity
-      }),
-      system: `You are a helpful assistant that can understand images. You can check the weather, get the user's timezone, run calculations, and schedule tasks. When users share images, describe what you see and answer questions about them.
-
-${getSchedulePrompt({ date: new Date() })}
-
-If the user asks to schedule a task, use the schedule tool to schedule the task.`,
-      // Prune old tool calls and reasoning to save tokens on long conversations
-      messages: pruneMessages({
-        messages: await convertToModelMessages(this.messages),
-        toolCalls: "before-last-2-messages",
-        reasoning: "before-last-message"
-      }),
-      tools: {
-        // MCP tools from connected servers
-        ...mcpTools,
-
-        // Server-side tool: runs automatically on the server
-        getWeather: tool({
-          description: "Get the current weather for a city",
-          inputSchema: z.object({
-            city: z.string().describe("City name")
-          }),
-          execute: async ({ city }) => {
-            // Replace with a real weather API in production
-            const conditions = ["sunny", "cloudy", "rainy", "snowy"];
-            const temp = Math.floor(Math.random() * 30) + 5;
-            return {
-              city,
-              temperature: temp,
-              condition:
-                conditions[Math.floor(Math.random() * conditions.length)],
-              unit: "celsius"
-            };
-          }
-        }),
-
-        // Client-side tool: no execute function — the browser handles it
-        getUserTimezone: tool({
-          description:
-            "Get the user's timezone from their browser. Use this when you need to know the user's local time.",
-          inputSchema: z.object({})
-        }),
-
-        // Approval tool: requires user confirmation before executing
-        calculate: tool({
-          description:
-            "Perform a math calculation with two numbers. Requires user approval for large numbers.",
-          inputSchema: z.object({
-            a: z.number().describe("First number"),
-            b: z.number().describe("Second number"),
-            operator: z
-              .enum(["+", "-", "*", "/", "%"])
-              .describe("Arithmetic operator")
-          }),
-          needsApproval: async ({ a, b }) =>
-            Math.abs(a) > 1000 || Math.abs(b) > 1000,
-          execute: async ({ a, b, operator }) => {
-            const ops: Record<string, (x: number, y: number) => number> = {
-              "+": (x, y) => x + y,
-              "-": (x, y) => x - y,
-              "*": (x, y) => x * y,
-              "/": (x, y) => x / y,
-              "%": (x, y) => x % y
-            };
-            if (operator === "/" && b === 0) {
-              return { error: "Division by zero" };
-            }
-            return {
-              expression: `${a} ${operator} ${b}`,
-              result: ops[operator](a, b)
-            };
-          }
-        }),
-
-        scheduleTask: tool({
-          description:
-            "Schedule a task to be executed at a later time. Use this when the user asks to be reminded or wants something done later.",
-          inputSchema: scheduleSchema,
-          execute: async ({ when, description }) => {
-            if (when.type === "no-schedule") {
-              return "Not a valid schedule input";
-            }
-            const input =
-              when.type === "scheduled"
-                ? when.date
-                : when.type === "delayed"
-                  ? when.delayInSeconds
-                  : when.type === "cron"
-                    ? when.cron
-                    : null;
-            if (!input) return "Invalid schedule type";
-            try {
-              this.schedule(input, "executeTask", description, {
-                idempotent: true
-              });
-              return `Task scheduled: "${description}" (${when.type}: ${input})`;
-            } catch (error) {
-              return `Error scheduling task: ${error}`;
-            }
-          }
-        }),
-
-        getScheduledTasks: tool({
-          description: "List all tasks that have been scheduled",
-          inputSchema: z.object({}),
-          execute: async () => {
-            const tasks = this.getSchedules();
-            return tasks.length > 0 ? tasks : "No scheduled tasks found.";
-          }
-        }),
-
-        cancelScheduledTask: tool({
-          description: "Cancel a scheduled task by its ID",
-          inputSchema: z.object({
-            taskId: z.string().describe("The ID of the task to cancel")
-          }),
-          execute: async ({ taskId }) => {
-            try {
-              this.cancelSchedule(taskId);
-              return `Task ${taskId} cancelled.`;
-            } catch (error) {
-              return `Error cancelling task: ${error}`;
-            }
-          }
-        })
-      },
-      stopWhen: stepCountIs(20),
-      abortSignal: options?.abortSignal
-    });
-
-    return result.toUIMessageStreamResponse();
-  }
-
-  async executeTask(description: string, _task: Schedule<string>) {
-    // Do the actual work here (send email, call API, etc.)
-    console.log(`Executing scheduled task: ${description}`);
-
-    // Notify connected clients via a broadcast event.
-    // We use broadcast() instead of saveMessages() to avoid injecting
-    // into chat history — that would cause the AI to see the notification
-    // as new context and potentially loop.
-    this.broadcast(
-      JSON.stringify({
-        type: "scheduled-task",
-        description,
-        timestamp: new Date().toISOString()
-      })
-    );
-  }
+function deny(status: number, error: string): Response {
+  return Response.json({ error }, { status, headers: JSON_HEADERS });
 }
 
 export default {
   async fetch(request: Request, env: Env) {
-    return (
-      (await routeAgentRequest(request, env)) ||
-      new Response("Not found", { status: 404 })
-    );
+    const secret = env.SESSION_SECRET;
+    try {
+      assertSecret(secret);
+    } catch {
+      // Fail closed without saying why.
+      return deny(503, "unavailable");
+    }
+
+    const url = new URL(request.url);
+    // Kill switch: in maintenance (or with an unreadable mode), no API or
+    // agent work happens at all, before any cookie or storage is touched.
+    if (!allowsDynamic(opsMode(env.OPSPILOT_MODE))) {
+      return Response.json(
+        { error: "maintenance" },
+        {
+          status: 503,
+          headers: {
+            ...JSON_HEADERS,
+            "Retry-After": String(MAINTENANCE_RETRY_AFTER_SECONDS)
+          }
+        }
+      );
+    }
+    const now = Math.floor(Date.now() / 1000);
+    const cookie = readCookie(request, SESSION_COOKIE_NAME);
+    const session = cookie ? await verifySession(cookie, secret, now) : null;
+
+    if (needsOriginCheck(request) && !isSameOrigin(request)) {
+      return deny(403, "forbidden");
+    }
+
+    if (url.pathname.startsWith("/agents/")) {
+      if (!session) return deny(401, "no_session");
+      const check = async (
+        _req: Request,
+        route: { className: string; name: string }
+      ) => {
+        const auth = authorizeAgent(session.id, route.className, route.name);
+        if (!auth.ok) return deny(403, "forbidden");
+        // The incident must exist in this session's own directory.
+        const directory = await getAgentByName(
+          env.SessionDirectory,
+          session.id
+        );
+        return (await directory.has(auth.instanceId))
+          ? undefined
+          : deny(404, "not_found");
+      };
+      return (
+        (await routeAgentRequest(stripSessionHeaders(request), env, {
+          // WebSockets carry the session's expiry so the agent can close
+          // them when it ends. Connecting never renews the session.
+          onBeforeConnect: async (req, route) =>
+            (await check(req, route)) ??
+            withSessionHeaders(req, {
+              expiresAt: sessionExpiresAt(session),
+              endsAt: sessionEndsAt(session)
+            }),
+          onBeforeRequest: check
+        })) ?? deny(404, "not_found")
+      );
+    }
+
+    if (url.pathname === "/api/session") {
+      if (request.method !== "GET") return deny(405, "method_not_allowed");
+      const current: Session = session ?? {
+        id: newSessionId(),
+        createdAt: now,
+        refreshedAt: now
+      };
+      const response = Response.json(
+        {
+          sessionId: current.id,
+          expiresAt: new Date(sessionExpiresAt(current) * 1000).toISOString()
+        },
+        { headers: JSON_HEADERS }
+      );
+      return session
+        ? withRefreshedCookie(response, session, secret, now)
+        : withCookie(response, current, secret, now);
+    }
+
+    if (url.pathname === "/api/usage") {
+      if (request.method !== "GET") return deny(405, "method_not_allowed");
+      if (!session) return deny(401, "no_session");
+      // Read-only, and not a renewal: the UI polls it after each reply.
+      return Response.json(await usageSummary(env, session.id, now), {
+        headers: JSON_HEADERS
+      });
+    }
+
+    if (
+      url.pathname === "/api/incidents" ||
+      url.pathname.startsWith("/api/incidents/")
+    ) {
+      if (!session) return deny(401, "no_session");
+      const response = await handleIncidents(
+        request,
+        env,
+        session,
+        url.pathname
+      );
+      return withRefreshedCookie(response, session, secret, now);
+    }
+
+    return deny(404, "not_found");
   }
 } satisfies ExportedHandler<Env>;
+
+/**
+ * Incident API. Every operation acts only on the caller's own session,
+ * taken from the verified cookie, never from the request.
+ */
+async function handleIncidents(
+  request: Request,
+  env: Env,
+  session: Session,
+  pathname: string
+): Promise<Response> {
+  const sessionId = session.id;
+  const directory = await getAgentByName(env.SessionDirectory, sessionId);
+  const incidentAgent = (id: string) =>
+    getAgentByName(env.IncidentAgent, agentName(sessionId, id));
+  const ports: DeletionPorts = {
+    ids: () => directory.ids(),
+    has: (id) => directory.has(id),
+    purge: async (id) => (await incidentAgent(id)).purge(),
+    remove: (id) => directory.remove(id)
+  };
+
+  if (pathname === "/api/incidents") {
+    if (request.method === "GET") {
+      return Response.json(
+        { incidents: await directory.list() },
+        { headers: JSON_HEADERS }
+      );
+    }
+
+    if (request.method === "POST") {
+      const body = await readJson(request);
+      const parsed = IncidentInputSchema.safeParse(body);
+      if (!parsed.success) return deny(400, "invalid_input");
+      const id = newIncidentId();
+      const now = Math.floor(Date.now() / 1000);
+      // The app-wide daily cap on new incidents, before anything is created.
+      const admitted = await (
+        await getAgentByName(env.UsageLedger, GLOBAL_LEDGER_NAME)
+      ).admitIncident(now);
+      if (!admitted.ok) return deny(429, "daily_incident_limit");
+      const endsAt = sessionEndsAt(session);
+      const added = await directory.add(
+        {
+          id,
+          title: parsed.data.title,
+          severity: parsed.data.severity,
+          status: "investigating",
+          updatedAt: now
+        },
+        endsAt
+      );
+      if (!added.ok) return deny(409, "incident_limit");
+      try {
+        const summary = await (
+          await incidentAgent(id)
+        ).initialize(parsed.data, endsAt);
+        return Response.json(summary, { status: 201, headers: JSON_HEADERS });
+      } catch {
+        await directory.remove(id);
+        return deny(500, "create_failed");
+      }
+    }
+
+    if (request.method === "DELETE") {
+      // Delete all of this session's incident history.
+      const result = await deleteAllIncidents(ports);
+      return result.failed.length === 0
+        ? new Response(null, { status: 204, headers: JSON_HEADERS })
+        : Response.json(
+            { error: "partial_failure", remaining: result.failed.length },
+            { status: 500, headers: JSON_HEADERS }
+          );
+    }
+
+    return deny(405, "method_not_allowed");
+  }
+
+  const id = pathname.slice("/api/incidents/".length);
+  if (!isIncidentId(id)) return deny(404, "not_found");
+  if (request.method !== "DELETE") return deny(405, "method_not_allowed");
+  // Idempotent: deleting an incident that is already gone also returns 204.
+  await deleteIncident(ports, id);
+  return new Response(null, { status: 204, headers: JSON_HEADERS });
+}
+
+/** Today's remaining budgets for the caller's session and the whole demo. */
+async function usageSummary(
+  env: Env,
+  sessionId: string,
+  now: number
+): Promise<UsageSummary> {
+  const [session, demoNeuronsLeft] = await Promise.all([
+    (await getAgentByName(env.SessionDirectory, sessionId)).usageLeft(),
+    (await getAgentByName(env.UsageLedger, GLOBAL_LEDGER_NAME)).remaining()
+  ]);
+  return {
+    messagesLeft: session.messagesLeft,
+    messagesPerDay: SESSION_DAILY_MESSAGES,
+    sessionNeuronsLeft: session.neuronsLeft,
+    sessionNeuronsPerDay: SESSION_DAILY_NEURONS,
+    demoNeuronsLeft,
+    demoNeuronsPerDay: GLOBAL_DAILY_NEURONS,
+    resetsAt: nextUtcMidnight(now),
+    mock: String(env.OPSPILOT_MODEL) === MOCK_MODEL_KEY,
+    aiPaused: !allowsAI(opsMode(env.OPSPILOT_MODE))
+  };
+}
+
+/** Reads a small JSON body; anything too large or malformed becomes null. */
+async function readJson(request: Request): Promise<unknown> {
+  if (!request.headers.get("Content-Type")?.startsWith("application/json"))
+    return null;
+  const declared = Number(request.headers.get("Content-Length") ?? "0");
+  if (declared > MAX_BODY_BYTES) return null;
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+async function withCookie(
+  response: Response,
+  session: Session,
+  secret: string,
+  now: number
+): Promise<Response> {
+  const headers = new Headers(response.headers);
+  headers.append(
+    "Set-Cookie",
+    sessionCookieHeader(await signSession(session, secret), session, now)
+  );
+  return new Response(response.body, { status: response.status, headers });
+}
+
+/** Rolling renewal: re-signs the cookie at most once a day, never past the absolute limit. */
+function withRefreshedCookie(
+  response: Response,
+  session: Session,
+  secret: string,
+  now: number
+): Promise<Response> | Response {
+  return needsRefresh(session, now)
+    ? withCookie(response, { ...session, refreshedAt: now }, secret, now)
+    : response;
+}

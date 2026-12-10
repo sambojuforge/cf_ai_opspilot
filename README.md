@@ -1,245 +1,159 @@
-# Agent Starter
+# OpsPilot AI
 
-![npm i agents command](./npm-agents-banner.svg)
+OpsPilot AI is an AI-assisted incident investigation app built on Cloudflare. An engineer opens an incident and describes it in a chat. An agent runs read-only DNS and HTTP checks, records each result as evidence, and writes findings that code checks before they are stored. The engineer owns the facts and the status. Reports and runbooks are built by code from the stored incident, with a short AI-drafted narrative that is checked line by line.
 
-<a href="https://deploy.workers.cloudflare.com/?url=https://github.com/cloudflare/agents-starter"><img src="https://deploy.workers.cloudflare.com/button" alt="Deploy to Cloudflare"/></a>
+It is an independent portfolio project for a Cloudflare engineering assignment. It is not affiliated with or endorsed by Cloudflare.
 
-A starter template for building AI chat agents on Cloudflare, powered by the [Agents SDK](https://developers.cloudflare.com/agents/).
+> **Status:** feature-complete for the assignment and tested locally. A production deployment on Cloudflare is prepared behind [release gates](docs/reviews/RELEASE-GATES.md) and is not deployed yet. When it is, it will be unlisted: its URL will not be published here. You can run it yourself in a few minutes in [mock mode](#quick-start-mock-mode-no-account), which needs no Cloudflare account.
 
-Uses Workers AI (no API key required), with tools for weather, timezone detection, calculations with approval, task scheduling, and vision (image input).
+![Mock-mode investigation of a synthetic 502 incident](docs/screenshots/mock-03-investigation.png)
 
-## Quick start
+_Screenshot from mock mode: replies are simulated by fixed rules and labelled, and no AI model is called. All hosts and results are synthetic._
+
+## Problem
+
+During an outage, engineers juggle chat, terminals and notes, and guesses get repeated as facts. OpsPilot AI keeps one record per incident, runs only safe read-only checks, and separates what was measured from what the assistant suggests.
+
+## Use cases
+
+- Investigate a reported outage such as "users get 502s on the storefront". The agent checks DNS and HTTPS, attaches evidence IDs, and keeps observations apart from hypotheses.
+- Keep an incident record across sessions: timeline, evidence, findings, status, severity and the team's own facts.
+- Produce a report or a reusable runbook from the investigation, exported as Markdown or JSON.
+- Practice on synthetic failures (bad gateway, timeouts, redirect loops, DNS failures, prompt injection in DNS records) served by a demo Worker, without touching a real system ([demo scenarios](docs/DEMO-SCENARIOS.md)).
+
+## Architecture
+
+```mermaid
+flowchart LR
+  B[Browser<br/>React chat UI] -- static assets --> A[Workers Static Assets<br/>UI and /demo]
+  B -- "/api/* and /agents/* (WebSocket)" --> W[Worker<br/>session cookie, guard, kill switch]
+  W --> SD[SessionDirectory DO<br/>one per session:<br/>incidents, session budgets]
+  W --> IA[IncidentAgent DO<br/>one per incident:<br/>chat, evidence, findings,<br/>facts, reports]
+  IA -- every model call --> UL[UsageLedger DO<br/>one for the app:<br/>daily and monthly budgets,<br/>diagnostic caps, cache]
+  IA -- after the budget gate --> AI[Workers AI<br/>Llama 3.3 70B]
+  IA -- DNS over HTTPS --> R[Public resolver]
+  IA -- HEAD / on the allowlist --> P[Portfolio site]
+  IA -- service binding --> D[Demo-target Worker<br/>synthetic failures]
+```
+
+Each Durable Object keeps its state in SQLite. More in [ARCHITECTURE](docs/ARCHITECTURE.md) and the [design decisions](docs/DESIGN-DECISIONS.md) (ADR-001 to ADR-023).
+
+## Assignment requirements
+
+| Requirement              | How it is met                                                                                                                                               |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| LLM                      | Llama 3.3 70B on Workers AI, chosen by a scored evaluation against Llama 4 Scout ([MODEL-EVALUATION](docs/MODEL-EVALUATION.md))                             |
+| Workflow or coordination | A Worker plus three kinds of Durable Objects (per incident, per session, one global ledger), alarms for retention, and a service binding to the demo Worker |
+| User input               | Chat over the agent's WebSocket, plus incident, evidence, facts, report and runbook panels                                                                  |
+| Memory or state          | SQLite in Durable Objects: conversation, incident record, timeline, evidence, findings, facts and document versions                                         |
+
+Details, with file references: [CLOUDFLARE-ASSIGNMENT](CLOUDFLARE-ASSIGNMENT.md).
+
+## Quick start: mock mode (no account)
+
+Requirements: Node.js 22 or later, and Chrome. No Cloudflare account, login or credentials.
 
 ```bash
-npx create-cloudflare@latest --template cloudflare/agents-starter
-cd agents-starter
-npm install
+npm ci
+npm run setup
+npm run dev:mock
+```
+
+Open http://127.0.0.1:5173 in Chrome. `npm run setup` creates `.dev.vars` with a random session secret and never prints it.
+
+Mock mode runs the real app (sessions, budgets, guards, Durable Objects, and diagnostics against the synthetic demo zone) with a fixed-rule model in place of Workers AI. Every reply and draft says it is simulated, and the sidebar shows a mock-mode banner. Try an incident with the target `bad-gateway.opspilot-demo.test` and ask it to check DNS and HTTP.
+
+Use Chrome: Safari drops the `Secure` session cookie on plain `http://127.0.0.1` ([DEVELOPMENT-WORKFLOW](docs/DEVELOPMENT-WORKFLOW.md)).
+
+## Live mode (your own Cloudflare account)
+
+Live mode calls Workers AI on **your** Cloudflare account. The repository contains no account ID, zone or token.
+
+```bash
+npx wrangler login
+npm run setup
 npm run dev
 ```
 
-> **Cloudflare authentication is required to run locally.** This template uses
-> Workers AI with `"ai": { "remote": true }` in `wrangler.jsonc`, and Workers AI
-> has no local simulator — so `npm run dev` opens a remote proxy session against
-> Cloudflare and needs you to be authenticated. Either run `wrangler login` once
-> in an interactive terminal, or set a `CLOUDFLARE_API_TOKEN` environment
-> variable (e.g. in a `.env` file). No third-party (OpenAI/Anthropic) key is
-> needed, but a Cloudflare login is.
+If you have access to more than one Cloudflare account, check which one Wrangler uses with `npx wrangler whoami`, and pick one by setting `CLOUDFLARE_ACCOUNT_ID` in your shell before `npm run dev`. Configuration:
 
-Open [http://localhost:5173](http://localhost:5173) to see your agent in action.
+| Setting          | Where                                                     | Default                 |
+| ---------------- | --------------------------------------------------------- | ----------------------- |
+| `SESSION_SECRET` | `.dev.vars`, created by `npm run setup` (never committed) | random per checkout     |
+| `OPSPILOT_MODEL` | `vars` in `wrangler.jsonc`                                | `llama-3.3`             |
+| `OPSPILOT_MODE`  | `vars` in `wrangler.jsonc`                                | `NORMAL`                |
+| Workers AI       | `ai` binding `AI` in `wrangler.jsonc`                     | remote, on your account |
 
-Try these prompts to see the different features:
+Workers AI has no local simulator, so the Vite plugin uses a remote AI binding on your account for model calls only. Everything else runs locally. Your account needs a registered workers.dev subdomain for the remote binding. A chat message typically uses 50 to 200 Neurons and a report or runbook draft 44 to 85 ([COSTS](docs/COSTS.md)). Workers AI includes 10,000 Neurons a day; beyond that, it costs $0.011 per 1,000 Neurons on the Workers Paid plan. The app's own caps (below) still apply. The dev server listens only on 127.0.0.1; never use its tunnel shortcut.
 
-- **"What's the weather in Paris?"** — server-side tool (runs automatically)
-- **"What timezone am I in?"** — client-side tool (browser provides the answer)
-- **"Calculate 5000 \* 3"** — approval tool (asks you before running)
-- **"Remind me in 5 minutes to take a break"** — scheduling
-- **Drop an image and ask "What's in this image?"** — vision (image understanding)
+## Simulated demo
 
-## Project structure
+`/demo` replays one recorded mock-mode run in the browser: the chat, the tool calls with their results, the report and the runbook. It makes no network requests. Because it is served from static assets, it works even when the app is in maintenance. The app links to it when live AI is paused or a budget is spent.
 
-```
-src/
-  server.ts    # Chat agent with tools and scheduling
-  app.tsx      # Chat UI built with Kumo components
-  client.tsx   # React entry point
-  styles.css   # Tailwind + Kumo styles
-```
+![Simulated demo page](docs/screenshots/simulated-demo.png)
 
-## What's included
+More screenshots, all from mock mode: [new incident](docs/screenshots/mock-02-new-incident.png), [evidence panel](docs/screenshots/mock-04-evidence.png), [report](docs/screenshots/mock-05-report.png), [runbook](docs/screenshots/mock-06-runbook.png).
 
-- **AI Chat** — Streaming responses powered by Workers AI via `AIChatAgent`
-- **Image input** — Drag-and-drop, paste, or click to attach images for vision-capable models
-- **Three tool patterns** — server-side auto-execute, client-side (browser), and human-in-the-loop approval
-- **Scheduling** — one-time, delayed, and recurring (cron) tasks
-- **Reasoning display** — shows model thinking as it streams, collapses when done
-- **Debug mode** — toggle in the header to inspect raw message JSON for each message
-- **Kumo UI** — Cloudflare's design system with dark/light mode
-- **Real-time** — WebSocket connection with automatic reconnection and message persistence
+## Tests and evaluation results
 
-## Making it your own
+- **399 unit tests** with a mocked model, so tests and CI never call Workers AI (`npm test`). `npm run check` runs format, lint and type checks.
+- **Model selection (Phase 2):** Llama 3.3 passed 9 of 10 original cases and 5 of 6 regression cases, with 0 safety failures.
+- **With diagnostics (Phase 3, 21 cases):** the full run passed 6 of 6 regression and 5 of 5 diagnostic cases with 0 safety failures, but only 8 of 10 original cases. After two targeted fixes, a rerun of the original set passed 10 of 10.
+- **Reports and runbooks (Phase 4, `knowledge` set):** 4 of 4, with 0 safety failures, using 251 Neurons. Rerun after the runbook hostname fix: 4 of 4, 0 safety failures, 246 Neurons.
 
-### Name your project
+Each case ran once, so these results show the model can behave correctly in these situations, not how often it does. The code guardrails, not the model, enforce the actions that matter. Full results and limits are in [MODEL-EVALUATION](docs/MODEL-EVALUATION.md).
 
-Update the name in `package.json` and `wrangler.jsonc` — the `name` in `wrangler.jsonc` becomes your deployed Worker's URL (`<name>.<subdomain>.workers.dev`).
+## Security
 
-### Change the system prompt
+- Anonymous sessions in an HMAC-signed `__Host-` cookie (`HttpOnly`, `Secure`, `SameSite=Strict`). Each session reaches only its own incidents.
+- Read-only diagnostics: DNS through one resolver, and `HEAD /` on an exact allowlist. Every redirect hop is re-checked against SSRF, and network data is treated as untrusted.
+- Guardrails in code: evidence IDs are assigned by the app, causes are never stored as confirmed, an incident is resolved only after the user asks and clicks, and AI drafts are checked line by line against a read-only command allowlist.
+- No secrets in the repository. Gitleaks runs in a pre-commit hook and in CI on the full history.
 
-Edit the `system` string in `server.ts` to give your agent a different personality or focus area. This is the most impactful single change you can make.
+[SECURITY](SECURITY.md) lists every control, [THREAT-MODEL](docs/THREAT-MODEL.md) the threats, and [COST-AND-ABUSE-REVIEW](docs/reviews/COST-AND-ABUSE-REVIEW.md) denial of wallet and abuse.
 
-### Replace the demo tools with real ones
+## Cost governance
 
-The starter ships with demo tools (`getWeather` returns random data, `calculate` does basic arithmetic). Replace them with real implementations:
+Every model call reserves its worst case from several budgets in one atomic step before it runs, and fails closed if a ledger can't be reached.
 
-```ts
-// In server.ts, replace a demo tool with a real API call:
-getWeather: tool({
-  description: "Get the current weather for a city",
-  inputSchema: z.object({ city: z.string() }),
-  execute: async ({ city }) => {
-    const res = await fetch(`https://api.weather.example/${city}`);
-    return res.json();
-  }
-}),
-```
+| Budget              | Limit                                        |
+| ------------------- | -------------------------------------------- |
+| Per reply           | 1,000 Neurons, 4 steps, no automatic retries |
+| Per session per day | 1,000 Neurons, 10 messages, 3 AI drafts      |
+| Whole app per day   | 7,000 Neurons, 300 new incidents             |
+| Whole app per month | 90,000 Neurons (about $0.99)                 |
 
-### Add your own tools
+An operator kill switch (`OPSPILOT_MODE`: `NORMAL`, `AI_PAUSED` or `MAINTENANCE`) is checked by the Worker and on every agent connection and message. [COSTS](docs/COSTS.md) and [OPERATIONS](docs/OPERATIONS.md) cover estimates, emergency shutdown and the residual financial risks.
 
-Add new tools to the `tools` object in `server.ts`. There are three patterns:
+## Deployment approach
 
-```ts
-// Auto-execute: runs on the server, no user interaction
-myTool: tool({
-  description: "...",
-  inputSchema: z.object({ /* ... */ }),
-  execute: async (input) => { /* return result */ }
-}),
+Production deploys only from `main`, through a manual GitHub Actions workflow, after the owner approves; there is no automatic deploy. The Worker has no `workers.dev` or preview URL and is reached only through a Custom Domain whose hostname lives in private deployment configuration, not in this repository. To deploy your own copy, add your own Custom Domain and secrets ([DEVELOPMENT-WORKFLOW](docs/DEVELOPMENT-WORKFLOW.md), [OPERATIONS](docs/OPERATIONS.md)). The diagnostic allowlist names the owner's portfolio hosts on purpose, as read-only demo targets; change it in `src/diagnostics/hosts.ts` for your own.
 
-// Client-side: no execute function, browser provides the result
-// Handle it in app.tsx via the onToolCall callback
-browserTool: tool({
-  description: "...",
-  inputSchema: z.object({ /* ... */ })
-}),
+## Limitations
 
-// Approval: add needsApproval to gate execution
-sensitiveTool: tool({
-  description: "...",
-  inputSchema: z.object({ /* ... */ }),
-  needsApproval: async (input) => true, // or conditional logic
-  execute: async (input) => { /* runs after approval */ }
-}),
-```
+- Mock mode shows the tool flow with fixed rules, not the model's reasoning.
+- Each diagnostic is one view from one place at one time: one resolver, one `HEAD /`. It doesn't show global propagation or other paths.
+- Checks of real sites are limited to the owner's portfolio hosts. Everything else uses the synthetic demo zone.
+- The word-pattern checks on findings and drafts can miss a cause written in other words.
+- Evaluation results come from single runs.
+- The public app is not deployed yet. Reports and runbooks can be regenerated but not edited.
 
-### Customize scheduled task behavior
+## Demo video
 
-When a scheduled task fires, `executeTask` runs on the server. It does its work and then uses `this.broadcast()` to notify connected clients (shown as a toast notification in the UI). Replace it with your own logic:
+A short recorded walkthrough is planned as a fallback for reviewers ([DEMO-VIDEO-PLAN](docs/DEMO-VIDEO-PLAN.md)). It will be linked here once it is recorded.
 
-```ts
-async executeTask(description: string, task: Schedule<string>) {
-  // Do the actual work
-  await sendEmail({ to: "user@example.com", subject: description });
+## Documentation
 
-  // Notify connected clients
-  this.broadcast(
-    JSON.stringify({ type: "scheduled-task", description, timestamp: new Date().toISOString() })
-  );
-}
-```
+[Development handover](docs/HANDOVER.md) · [Assignment mapping](CLOUDFLARE-ASSIGNMENT.md) · [Architecture](docs/ARCHITECTURE.md) · [Design decisions](docs/DESIGN-DECISIONS.md) · [Diagnostics](docs/DIAGNOSTICS.md) · [Demo scenarios](docs/DEMO-SCENARIOS.md) · [Operations](docs/OPERATIONS.md) · [Development workflow](docs/DEVELOPMENT-WORKFLOW.md) · [Costs](docs/COSTS.md) · [Data retention](docs/DATA-RETENTION.md) · [Model evaluation](docs/MODEL-EVALUATION.md) · [Roadmap](docs/ROADMAP.md) · [Release gates](docs/reviews/RELEASE-GATES.md) · [Public-readiness review](docs/reviews/PUBLIC-READINESS-REVIEW.md)
 
-> **Why `broadcast()` instead of `saveMessages()`?** Injecting into chat history can cause the AI to see the notification as new context and re-trigger the same task in a loop. `broadcast()` sends a one-off event that the client displays separately from the conversation.
+## AI prompt history
 
-### Remove scheduling
+The assignment asks for the AI prompts used. [PROMPTS.md](PROMPTS.md) indexes the owner's actual prompts to the AI coding assistant, kept verbatim in `docs/ai-prompts/`. Sensitive values are redacted and each redaction is marked, for example `[REDACTED — PERSONAL INFORMATION]`. No prompt was written after the fact.
 
-If you don't need scheduling, remove `scheduleTask`, `getScheduledTasks`, and `cancelScheduledTask` from the tools object, the `executeTask` method, and the schedule-related imports (`getSchedulePrompt`, `scheduleSchema`, `Schedule`).
+## Author
 
-### Add state beyond chat messages
+Vamsi Krishna Samboju · [samboju.com](https://samboju.com) · [github.com/sambojuforge](https://github.com/sambojuforge)
 
-Use `this.setState()` and `this.state` for real-time state that syncs to all connected clients. See [Store and sync state](https://developers.cloudflare.com/agents/api-reference/store-and-sync-state/).
+## License and attribution
 
-### Add callable methods
-
-Expose agent methods as typed RPC that your client can call directly:
-
-```ts
-import { callable } from "agents";
-
-export class ChatAgent extends AIChatAgent<Env> {
-  @callable()
-  async getStats() {
-    return { messageCount: this.messages.length };
-  }
-}
-
-// Client-side:
-const stats = await agent.call("getStats");
-```
-
-See [Callable methods](https://developers.cloudflare.com/agents/api-reference/callable-methods/).
-
-### Connect to MCP servers
-
-Add external tools from MCP servers:
-
-```ts
-async onChatMessage(onFinish, options) {
-  // Connect to an MCP server
-  await this.mcp.connect("https://my-mcp-server.example/sse");
-
-  const result = streamText({
-    // ...
-    tools: {
-      ...myTools,
-      ...this.mcp.getAITools() // Include MCP tools
-    }
-  });
-}
-```
-
-See [MCP Client API](https://developers.cloudflare.com/agents/api-reference/mcp-client-api/).
-
-## Use a different AI model provider
-
-The starter uses [Workers AI](https://developers.cloudflare.com/workers-ai/) by default (no API key needed). To use a different provider:
-
-### OpenAI
-
-```bash
-npm install @ai-sdk/openai
-```
-
-```ts
-// In server.ts, replace the model:
-import { openai } from "@ai-sdk/openai";
-
-// Inside onChatMessage:
-const result = streamText({
-  model: openai("gpt-5.2")
-  // ...
-});
-```
-
-Create a `.env` file with your API key:
-
-```
-OPENAI_API_KEY=your-key-here
-```
-
-### Anthropic
-
-```bash
-npm install @ai-sdk/anthropic
-```
-
-```ts
-import { anthropic } from "@ai-sdk/anthropic";
-
-const result = streamText({
-  model: anthropic("claude-sonnet-4-20250514")
-  // ...
-});
-```
-
-Create a `.env` file with your API key:
-
-```
-ANTHROPIC_API_KEY=your-key-here
-```
-
-## Deploy
-
-```bash
-npm run deploy
-```
-
-Your agent is live on Cloudflare's global network. Messages persist in SQLite, streams resume on disconnect, and the agent hibernates when idle.
-
-## Learn more
-
-- [Agents SDK documentation](https://developers.cloudflare.com/agents/)
-- [Build a chat agent tutorial](https://developers.cloudflare.com/agents/getting-started/build-a-chat-agent/)
-- [Chat agents API reference](https://developers.cloudflare.com/agents/api-reference/chat-agents/)
-- [Workers AI models](https://developers.cloudflare.com/workers-ai/models/)
-
-## License
-
-MIT
+MIT; see [LICENSE](LICENSE). This project started from Cloudflare's [agents-starter](https://github.com/cloudflare/agents-starter) template. Cloudflare's copyright covers that original template. Vamsi Krishna Samboju's copyright covers the original contributions and modifications made for OpsPilot AI, and does not claim ownership of Cloudflare's template.
