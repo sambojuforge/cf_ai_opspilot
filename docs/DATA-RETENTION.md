@@ -13,6 +13,7 @@ OpsPilot AI uses anonymous sessions and synthetic incident data. It keeps that d
 | -------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | Conversation history                                                                         | The incident's IncidentAgent (Durable Object SQLite)             |
 | Incident record, timeline, findings, tool-call count                                         | The same IncidentAgent                                           |
+| Facts entered by the user, and generated reports (newest 5 versions)                         | The same IncidentAgent                                           |
 | Incident index (id, title, severity, status, last update)                                    | The session's SessionDirectory (Durable Object SQLite)           |
 | Usage counters (today's reservation ids and Neuron counts, message count, last message time) | The session's SessionDirectory. Only the current UTC day is kept |
 | Global usage counters (random reservation ids and Neuron counts, no session ids)             | The app's single UsageLedger. Only the current UTC day is kept   |
@@ -20,7 +21,7 @@ OpsPilot AI uses anonymous sessions and synthetic incident data. It keeps that d
 
 ## Automatic deletion
 
-- **Rule:** an incident is deleted 7 days after its last activity, or when its session reaches its absolute 30-day end, whichever comes first. Activity means a chat turn, a tool call, a status change, or the user confirming or declining a resolution.
+- **Rule:** an incident is deleted 7 days after its last activity, or when its session reaches its absolute 30-day end, whichever comes first. Activity means a chat turn, a tool call, a status change, the user confirming or declining a resolution, saving facts, changing status or severity, or generating a report.
 - **How:** every IncidentAgent and SessionDirectory schedules its own Durable Object alarm. Each activity moves the alarm to 7 days later. When it fires, the object removes its data and calls `destroy()`, which deletes all of its storage and its alarms. There are no cron jobs, no polling and no AI calls during cleanup, so it costs no Neurons and fits the Free plan.
 - **Directory:** every incident change also touches the session's directory, so a directory idle for 7 days has no live incidents. It then deletes itself, including entries whose own cleanup failed.
 - **Session alignment:** the session ends after 7 days without use and at most 30 days after creation (see below). The incident and directory alarms use the same 7-day idle period and the same 30-day absolute end, recorded when the incident is created, so data is not kept long after it becomes unreachable.
@@ -41,7 +42,7 @@ The cookie keeps `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict` and `Path=/`
 ## User deletion
 
 - **Delete incident** removes one incident. **Delete all my incidents** removes every incident in the session. Both ask for confirmation first.
-- **Coverage:** conversation history, incident record, timeline, findings, agent state, the agent's SQLite storage and alarms, and the directory entry.
+- **Coverage:** conversation history, incident record, timeline, findings, evidence, facts, reports, agent state, the agent's SQLite storage and alarms, and the directory entry.
 - **Not covered:** the session's usage counters, which hold no incident content. Deleting incidents must not reset the daily budget, so they stay until the next UTC day or until the session's directory expires.
 - **Order:** the agent is purged first, then the directory entry is removed. If purging fails, the entry stays so the user can retry, and the retention alarm still deletes it later.
 - **Idempotent and concurrency-safe:** repeating a delete, or two overlapping deletes, give the same result. Deleting an incident that is already gone returns success.
@@ -53,6 +54,7 @@ The cookie keeps `__Host-`, `Secure`, `HttpOnly`, `SameSite=Strict` and `Path=/`
 - **Idle session with an open tab.** Chat over an open WebSocket renews the session only when the browser sends a message (a small HTTP request after each message). If that request fails, the session can idle-expire while the tab is open; the connection is then closed, and the data is deleted at most 7 days after its last activity.
 - **Workers Logs.** With observability enabled, each invocation log keeps the request URL, method, redacted headers and status for up to 7 days ([docs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)). Agent URLs contain the session and incident IDs, which are random identifiers, not personal data, and are useless without the signed cookie. Request and response bodies, and therefore incident content, are not logged. The app does not write incident content to logs.
 - **Workers AI.** Cloudflare states that Workers AI does not train on customer content and discards inputs and outputs after the response, keeping only operational metadata such as token counts ([docs](https://developers.cloudflare.com/workers-ai/platform/privacy/)).
+- **Exported reports.** A downloaded or copied report is a file on the user's machine. It is outside the app and is not deleted with the incident.
 - **Browser.** The browser may cache rendered pages. Clearing site data removes the session cookie, after which the data is unreachable and expires on schedule.
 - **Local development.** Local Durable Object state lives in `.wrangler/state` (git-ignored) and follows the same rules while `npm run dev` is running. Alarms that come due while the dev server is stopped run when it next starts.
 - **Testing.** The retention and deletion logic is unit-tested in Node against real SQLite (`node:sqlite`) with fake alarms. End-to-end tests inside `workerd` are deferred until `@cloudflare/vitest-pool-workers` supports Vitest 5.

@@ -41,7 +41,19 @@ export const FIELD_LIMITS = {
   description: 2_000,
   reason: 500,
   findingSummary: 300,
-  findingEvidence: 1_000
+  findingEvidence: 1_000,
+  /** Each fact the user enters (impact, root cause, mitigation, ...). */
+  fact: 2_000
+} as const;
+
+/** Characters of each user-entered fact shown to the model in the incident record. */
+export const MAX_FACT_CONTEXT_CHARS = 300;
+
+/** Generated documents (reports): versions kept per kind, size, spacing. */
+export const DOCUMENT_LIMITS = {
+  versionsKept: 5,
+  maxChars: 24_000,
+  minSecondsBetween: 10
 } as const;
 
 /** Most timeline entries and findings returned to the model at once. */

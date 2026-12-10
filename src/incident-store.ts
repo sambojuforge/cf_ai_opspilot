@@ -2,20 +2,25 @@
  * SQLite implementation of IncidentStore, on the IncidentAgent's own
  * Durable Object storage. Every query is parameterized.
  */
+import { DOCUMENT_LIMITS } from "./limits";
 import type {
   Confidence,
+  DocumentKind,
   Evidence,
   EvidenceInput,
   EvidenceKind,
+  FactField,
   Finding,
   FindingCategory,
   Incident,
+  IncidentFacts,
   IncidentStore,
   Severity,
   Status,
+  StoredDocument,
   TimelineEntry
 } from "./incidents";
-import { FINDING_CATEGORIES } from "./incidents";
+import { FACT_FIELDS, FINDING_CATEGORIES } from "./incidents";
 
 type Row = Record<string, SqlStorageValue>;
 
@@ -72,6 +77,20 @@ export class SqlIncidentStore implements IncidentStore {
       error TEXT
     )`);
     addColumn(sql, "evidence", "message_id TEXT");
+    // Phase 4: facts only the user enters, one row per field.
+    sql.exec(`CREATE TABLE IF NOT EXISTS incident_facts (
+      field TEXT PRIMARY KEY,
+      text TEXT NOT NULL,
+      updated_at INTEGER NOT NULL
+    )`);
+    // Phase 4: generated documents (reports), newest versions only.
+    sql.exec(`CREATE TABLE IF NOT EXISTS documents (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      kind TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      created_at INTEGER NOT NULL,
+      content TEXT NOT NULL
+    )`);
   }
 
   get(): Incident | null {
@@ -114,9 +133,10 @@ export class SqlIncidentStore implements IncidentStore {
 
   update(i: Incident): void {
     this.sql.exec(
-      `UPDATE incident SET status = ?, pending_resolution = ?, tool_calls = ?,
-        updated_at = ? WHERE id = ?`,
+      `UPDATE incident SET status = ?, severity = ?, pending_resolution = ?,
+        tool_calls = ?, updated_at = ? WHERE id = ?`,
       i.status,
+      i.severity,
       i.pendingResolution,
       i.toolCalls,
       i.updatedAt,
@@ -232,12 +252,88 @@ export class SqlIncidentStore implements IncidentStore {
     return row ? evidenceFromRow(row) : null;
   }
 
+  getFacts(): IncidentFacts {
+    const facts: IncidentFacts = {};
+    for (const row of this.sql
+      .exec<Row>("SELECT field, text, updated_at FROM incident_facts")
+      .toArray()) {
+      const field = String(row.field);
+      if ((FACT_FIELDS as readonly string[]).includes(field))
+        facts[field as FactField] = {
+          text: String(row.text),
+          updatedAt: Number(row.updated_at)
+        };
+    }
+    return facts;
+  }
+
+  setFact(field: FactField, text: string | null, now: number): void {
+    if (text === null)
+      this.sql.exec("DELETE FROM incident_facts WHERE field = ?", field);
+    else
+      this.sql.exec(
+        "INSERT OR REPLACE INTO incident_facts (field, text, updated_at) VALUES (?, ?, ?)",
+        field,
+        text,
+        now
+      );
+  }
+
+  addDocument(kind: DocumentKind, content: string, now: number): number {
+    if (content.length > DOCUMENT_LIMITS.maxChars)
+      throw new Error("document_too_large");
+    const version = (this.latestDocument(kind)?.version ?? 0) + 1;
+    this.sql.exec(
+      "INSERT INTO documents (kind, version, created_at, content) VALUES (?, ?, ?, ?)",
+      kind,
+      version,
+      now,
+      content
+    );
+    this.sql.exec(
+      "DELETE FROM documents WHERE kind = ? AND version <= ?",
+      kind,
+      version - DOCUMENT_LIMITS.versionsKept
+    );
+    return version;
+  }
+
+  latestDocument(kind: DocumentKind): StoredDocument | null {
+    const row = this.sql
+      .exec<Row>(
+        "SELECT version, created_at, content FROM documents WHERE kind = ? ORDER BY version DESC LIMIT 1",
+        kind
+      )
+      .toArray()[0];
+    return row
+      ? {
+          kind,
+          version: Number(row.version),
+          createdAt: Number(row.created_at),
+          content: String(row.content)
+        }
+      : null;
+  }
+
+  /** Versions stored for a kind, newest first (for tests and the UI). */
+  documentVersions(kind: DocumentKind): number[] {
+    return this.sql
+      .exec<Row>(
+        "SELECT version FROM documents WHERE kind = ? ORDER BY version DESC",
+        kind
+      )
+      .toArray()
+      .map((r) => Number(r.version));
+  }
+
   /** Removes all incident content at once (used before the agent is destroyed). */
   wipe(): void {
     this.sql.exec("DELETE FROM incident");
     this.sql.exec("DELETE FROM timeline");
     this.sql.exec("DELETE FROM findings");
     this.sql.exec("DELETE FROM evidence");
+    this.sql.exec("DELETE FROM incident_facts");
+    this.sql.exec("DELETE FROM documents");
   }
 }
 

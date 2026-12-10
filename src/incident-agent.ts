@@ -20,6 +20,9 @@ import {
   type IncidentInput,
   type IncidentSummary,
   rejectResolution,
+  setFacts,
+  setSeverityByUser,
+  setStatusByUser,
   summarize
 } from "./incidents";
 import { gatedModel, incidentTurn, turnContext } from "./incident-turn";
@@ -27,6 +30,7 @@ import { demoDnsTransport, publicDnsTransport } from "./diagnostics/dns";
 import { demoHttpTransport, publicHttpTransport } from "./diagnostics/http";
 import type { DiagnosticDeps } from "./diagnostics/tools";
 import { IncidentLifecycle } from "./incident-lifecycle";
+import { generateReport, latestReport } from "./incident-report";
 import { SqlIncidentStore, SqlMeta } from "./incident-store";
 import { MAX_CONTEXT_ENTRIES, MAX_PERSISTED_MESSAGES } from "./limits";
 import { resolveModel } from "./models";
@@ -209,8 +213,56 @@ export class IncidentAgent extends AIChatAgent<Env> {
       incident,
       timeline: this.store.recentTimeline(MAX_CONTEXT_ENTRIES),
       findings: this.store.recentFindings(MAX_CONTEXT_ENTRIES),
-      evidence: this.store.recentEvidence(MAX_CONTEXT_ENTRIES)
+      evidence: this.store.recentEvidence(MAX_CONTEXT_ENTRIES),
+      facts: this.store.getFacts()
     };
+  }
+
+  /**
+   * The user's facts form (Phase 4). Reports show these as given and say
+   * "Unknown" where they are empty. The model has no tool that writes them.
+   */
+  @callable()
+  async setFacts(input: unknown) {
+    if (!this.incident.active()) throw new Error("not_found");
+    const changed = setFacts(this.store, input, nowSeconds());
+    if (changed.length > 0) await this.incident.touch();
+    return { changed };
+  }
+
+  /** The user sets the status directly; the model can only propose. */
+  @callable()
+  async setStatus(status: unknown) {
+    if (!this.incident.active()) throw new Error("not_found");
+    const incident = setStatusByUser(this.store, status, nowSeconds());
+    await this.incident.touch();
+    return summarize(incident);
+  }
+
+  @callable()
+  async setSeverity(severity: unknown) {
+    if (!this.incident.active()) throw new Error("not_found");
+    const incident = setSeverityByUser(this.store, severity, nowSeconds());
+    await this.incident.touch();
+    return summarize(incident);
+  }
+
+  /**
+   * Builds a report from the stored incident with code (no model call) and
+   * keeps it as the next version. The user's action, from the Report panel.
+   */
+  @callable()
+  async generateReport() {
+    if (!this.incident.active()) throw new Error("not_found");
+    const report = generateReport(this.store, nowSeconds());
+    await this.incident.touch();
+    return report;
+  }
+
+  @callable()
+  getReport() {
+    if (!this.incident.active()) throw new Error("not_found");
+    return latestReport(this.store);
   }
 
   /**

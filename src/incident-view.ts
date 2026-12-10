@@ -3,6 +3,8 @@
  */
 import type {
   Evidence,
+  FactField,
+  FactsInput,
   FindingCategory,
   IncidentInput,
   Severity,
@@ -302,3 +304,66 @@ export const CATEGORY_TEXT: Record<FindingCategory, string> = {
   hypothesis: "Possible cause (hypothesis)",
   ruled_out: "Ruled out"
 };
+
+// ── Facts the user enters (Phase 4) ───────────────────────────────────
+
+/** Order and wording of the facts form (matches FACT_LABELS on the server). */
+export const FACT_FORM: { field: FactField; label: string; hint: string }[] = [
+  {
+    field: "customerImpact",
+    label: "Customer impact",
+    hint: "Who was affected, how, and for how long, as far as you know."
+  },
+  {
+    field: "affectedServices",
+    label: "Affected services or endpoints",
+    hint: "The services, hosts or regions involved."
+  },
+  {
+    field: "confirmedRootCause",
+    label: "Confirmed root cause",
+    hint: "Only a cause your team has confirmed. Reports show it as confirmed."
+  },
+  {
+    field: "mitigationActions",
+    label: "Mitigation actions",
+    hint: "What was done to reduce or stop the impact."
+  },
+  {
+    field: "resolutionDetails",
+    label: "Resolution details",
+    hint: "How and when the incident was resolved."
+  }
+];
+
+export type FactsDraft = Record<FactField, string>;
+
+/** The form's starting values from stored facts (missing fields are empty). */
+export function factsDraft(
+  facts: Partial<Record<FactField, { text: string }>> | undefined
+): FactsDraft {
+  return Object.fromEntries(
+    FACT_FORM.map(({ field }) => [field, facts?.[field]?.text ?? ""])
+  ) as FactsDraft;
+}
+
+/**
+ * Only the fields that differ from what is stored, trimmed, so saving an
+ * unchanged form writes nothing. An empty string clears a fact.
+ */
+export function changedFacts(
+  draft: FactsDraft,
+  stored: FactsDraft
+): { ok: true; input: FactsInput } | { ok: false; error: string } {
+  const input: FactsInput = {};
+  for (const { field, label } of FACT_FORM) {
+    const value = draft[field].trim();
+    if (value.length > FIELD_LIMITS.fact)
+      return {
+        ok: false,
+        error: `${label} is longer than ${FIELD_LIMITS.fact} characters.`
+      };
+    if (value !== stored[field].trim()) input[field] = value;
+  }
+  return { ok: true, input };
+}

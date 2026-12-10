@@ -11,6 +11,7 @@ import { z } from "zod";
 import {
   FIELD_LIMITS,
   MAX_CONTEXT_ENTRIES,
+  MAX_FACT_CONTEXT_CHARS,
   MAX_TOOL_CALLS_PER_INCIDENT,
   MAX_TOOL_RESULT_CHARS
 } from "./limits";
@@ -83,7 +84,10 @@ export interface TimelineEntry {
     | "resolution_rejected"
     | "diagnostic_started"
     | "diagnostic_completed"
-    | "diagnostic_rejected";
+    | "diagnostic_rejected"
+    | "facts"
+    | "severity"
+    | "report";
   text: string;
   /** The evidence row this event belongs to, when there is one. */
   evidenceId?: string | null;
@@ -181,6 +185,48 @@ export interface TurnContext {
   latestUserMessageId(): string | null;
 }
 
+/**
+ * Facts only the user can enter (Phase 4, prompt entries 18 and 19). Reports
+ * use them as given; when one is empty the report says "Unknown", so no
+ * impact, cause, mitigation or resolution is ever invented. The model has no
+ * tool that writes them.
+ */
+export const FACT_FIELDS = [
+  "customerImpact",
+  "affectedServices",
+  "confirmedRootCause",
+  "mitigationActions",
+  "resolutionDetails"
+] as const;
+export type FactField = (typeof FACT_FIELDS)[number];
+
+/** A fact as stored: the user's text and when they last changed it. */
+export interface Fact {
+  text: string;
+  updatedAt: number;
+}
+
+export type IncidentFacts = Partial<Record<FactField, Fact>>;
+
+export const FACT_LABELS: Record<FactField, string> = {
+  customerImpact: "Customer impact",
+  affectedServices: "Affected services or endpoints",
+  confirmedRootCause: "Confirmed root cause",
+  mitigationActions: "Mitigation actions",
+  resolutionDetails: "Resolution details"
+};
+
+/** What the facts form sends: any subset of fields; an empty string clears one. */
+export const FactsInputSchema = z.strictObject(
+  Object.fromEntries(
+    FACT_FIELDS.map((field) => [
+      field,
+      z.string().trim().max(FIELD_LIMITS.fact).optional()
+    ])
+  ) as Record<FactField, z.ZodOptional<z.ZodString>>
+);
+export type FactsInput = z.infer<typeof FactsInputSchema>;
+
 /** Summary kept in the session's directory (no description or findings). */
 export interface IncidentSummary {
   id: string;
@@ -204,6 +250,27 @@ export interface IncidentStore {
   recentEvidence(limit: number): Evidence[];
   /** One evidence row by its id, or null when this incident has no such row. */
   getEvidence(id: string): Evidence | null;
+  /** The user-entered facts; fields never entered are absent. */
+  getFacts(): IncidentFacts;
+  /** Sets one fact, or removes it when text is null. */
+  setFact(field: FactField, text: string | null, now: number): void;
+  /**
+   * Stores a generated document (Phase 4: "report") as the next version of
+   * its kind, keeping only the newest MAX_DOCUMENT_VERSIONS. Returns the
+   * version number. Refuses content over MAX_DOCUMENT_CHARS.
+   */
+  addDocument(kind: DocumentKind, content: string, now: number): number;
+  /** The newest stored version of a kind, or null. */
+  latestDocument(kind: DocumentKind): StoredDocument | null;
+}
+
+export type DocumentKind = "report";
+
+export interface StoredDocument {
+  kind: DocumentKind;
+  version: number;
+  createdAt: number;
+  content: string;
 }
 
 const INCIDENT_ID_PATTERN = /^inc-[0-9a-f]{16}$/;
@@ -292,6 +359,93 @@ export function rejectResolution(store: IncidentStore, now: number): Incident {
     author: "user",
     kind: "resolution_rejected",
     text: "The user declined the proposed resolution."
+  });
+  return updated;
+}
+
+/**
+ * The user's own facts form (Phase 4). Only reachable from the UI through
+ * a callable, never from a tool. Returns the fields that changed; unchanged
+ * input writes nothing.
+ */
+export function setFacts(
+  store: IncidentStore,
+  input: unknown,
+  now: number
+): FactField[] {
+  requireIncident(store);
+  const parsed = FactsInputSchema.parse(input);
+  const current = store.getFacts();
+  const changed: FactField[] = [];
+  for (const field of FACT_FIELDS) {
+    const value = parsed[field];
+    if (value === undefined) continue;
+    const next = value === "" ? null : value;
+    if ((current[field]?.text ?? null) === next) continue;
+    store.setFact(field, next, now);
+    changed.push(field);
+  }
+  if (changed.length > 0) {
+    store.update({ ...requireIncident(store), updatedAt: now });
+    store.addTimeline({
+      at: now,
+      author: "user",
+      kind: "facts",
+      text: `Updated by the user: ${changed.map((f) => FACT_LABELS[f].toLowerCase()).join(", ")}.`
+    });
+  }
+  return changed;
+}
+
+/**
+ * The user sets the status directly (Phase 4 status management). The
+ * user's own action, so any status is allowed, resolved and reopening
+ * included. A pending proposal from the agent is cleared: the user decided.
+ */
+export function setStatusByUser(
+  store: IncidentStore,
+  status: unknown,
+  now: number
+): Incident {
+  const incident = requireIncident(store);
+  const next = z.enum(STATUSES).parse(status);
+  if (next === incident.status && incident.pendingResolution === null)
+    throw new Error("unchanged");
+  const updated: Incident = {
+    ...incident,
+    status: next,
+    pendingResolution: null,
+    updatedAt: now
+  };
+  store.update(updated);
+  store.addTimeline({
+    at: now,
+    author: "user",
+    kind: "status",
+    text:
+      next === incident.status
+        ? `Status kept at ${next} by the user; the agent's proposal was set aside.`
+        : `Status changed from ${incident.status} to ${next} by the user.`
+  });
+  return updated;
+}
+
+/** The user changes the severity. The model has no tool for this. */
+export function setSeverityByUser(
+  store: IncidentStore,
+  severity: unknown,
+  now: number
+): Incident {
+  const incident = requireIncident(store);
+  const next = z.enum(SEVERITIES).parse(severity);
+  if (next === incident.severity) throw new Error("unchanged");
+  const updated: Incident = { ...incident, severity: next, updatedAt: now };
+  store.update(updated);
+  store.addTimeline({
+    at: now,
+    author: "user",
+    kind: "severity",
+    text: `Severity changed from ${incident.severity} to ${next} by the user.`
   });
   return updated;
 }
@@ -415,7 +569,8 @@ export function incidentSnapshot(store: IncidentStore): ToolResult | null {
       status: incident.status,
       target: incident.target,
       description: incident.description,
-      resolutionPendingUserConfirmation: incident.pendingResolution !== null
+      resolutionPendingUserConfirmation: incident.pendingResolution !== null,
+      ...userFactsForContext(store.getFacts())
     },
     timeline: store.recentTimeline(MAX_CONTEXT_ENTRIES),
     // A digest only: the full observations reach the model in tool results.
@@ -432,6 +587,27 @@ export function incidentSnapshot(store: IncidentStore): ToolResult | null {
       .recentFindings(MAX_CONTEXT_ENTRIES)
       .map(({ source: _source, ...finding }) => finding)
   });
+}
+
+/** Facts the user entered, shortened, for the incident record the model sees. */
+function userFactsForContext(facts: IncidentFacts): {
+  userEnteredFacts?: Record<string, string>;
+} {
+  const entries = FACT_FIELDS.flatMap((field) => {
+    const text = facts[field]?.text;
+    if (!text) return [];
+    return [
+      [
+        field,
+        text.length > MAX_FACT_CONTEXT_CHARS
+          ? `${text.slice(0, MAX_FACT_CONTEXT_CHARS - 1)}\u2026`
+          : text
+      ] as const
+    ];
+  });
+  return entries.length > 0
+    ? { userEnteredFacts: Object.fromEntries(entries) }
+    : {};
 }
 
 /** How each category reads on the timeline and in the UI. */

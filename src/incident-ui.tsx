@@ -5,10 +5,21 @@
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Surface, Text } from "@cloudflare/kumo";
 import { PlusIcon, TrashIcon, WarningCircleIcon } from "@phosphor-icons/react";
-import type { FindingCategory, IncidentSummary } from "./incidents";
+import type {
+  FactsInput,
+  FindingCategory,
+  IncidentFacts,
+  IncidentSummary,
+  Severity,
+  Status
+} from "./incidents";
 import {
+  changedFacts,
   createErrorMessage,
   EMPTY_DRAFT,
+  FACT_FORM,
+  factsDraft,
+  type FactsDraft,
   CATEGORY_BADGE,
   CATEGORY_TEXT,
   EVIDENCE_BADGE,
@@ -24,6 +35,12 @@ import {
   validateDraft
 } from "./incident-view";
 import { FIELD_LIMITS } from "./limits";
+import type { IncidentReport } from "./report";
+import {
+  reportFileName,
+  reportToJson,
+  reportToMarkdown
+} from "./report-markdown";
 import type { UsageSummary } from "./usage";
 
 const JSON_POST = {
@@ -545,6 +562,290 @@ export function EvidencePanel({
               </Surface>
             ))}
           </section>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+// ── Facts, status and severity (Phase 4) ──────────────────────────────
+
+const STATUS_ORDER: Status[] = [
+  "investigating",
+  "identified",
+  "monitoring",
+  "resolved"
+];
+
+/**
+ * What only the user decides: status, severity, and the facts reports use
+ * as given (impact, confirmed root cause, mitigation, resolution). The
+ * assistant can propose a resolution but can never change these.
+ */
+export function FactsPanel({
+  facts,
+  status,
+  severity,
+  onSaveFacts,
+  onSetStatus,
+  onSetSeverity,
+  onClose
+}: {
+  facts: IncidentFacts;
+  status: Status;
+  severity: Severity;
+  onSaveFacts: (input: FactsInput) => Promise<string | null>;
+  onSetStatus: (status: Status) => Promise<string | null>;
+  onSetSeverity: (severity: Severity) => Promise<string | null>;
+  onClose: () => void;
+}) {
+  const stored = factsDraft(facts);
+  const [draft, setDraft] = useState<FactsDraft>(stored);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  // Reload the form when the stored facts change (after a save or a
+  // refresh), adjusting state during render rather than in an effect.
+  const storedKey = JSON.stringify(stored);
+  const [loadedKey, setLoadedKey] = useState(storedKey);
+  if (loadedKey !== storedKey) {
+    setLoadedKey(storedKey);
+    setDraft(stored);
+  }
+
+  const run = async (action: () => Promise<string | null>, done: string) => {
+    setBusy(true);
+    const error = await action();
+    setMessage(error ?? done);
+    setBusy(false);
+  };
+
+  return (
+    <aside
+      className="w-80 shrink-0 flex flex-col border-l border-kumo-line bg-kumo-base"
+      aria-label="Incident facts"
+    >
+      <div className="flex items-center justify-between px-4 py-3 border-b border-kumo-line">
+        <h2 className="text-sm font-semibold text-kumo-default">
+          Status and facts
+        </h2>
+        <Button variant="secondary" size="sm" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        <Text size="xs" variant="secondary">
+          Only you can change these. Reports use your facts as written and say
+          &quot;Unknown&quot; where a field is empty. Use synthetic data only.
+        </Text>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="block space-y-1">
+            <Text size="xs" bold>
+              Status
+            </Text>
+            <select
+              className={fieldClass}
+              value={status}
+              disabled={busy}
+              onChange={(e) => {
+                const next = e.target.value as Status;
+                void run(() => onSetStatus(next), "Status saved.");
+              }}
+            >
+              {STATUS_ORDER.map((s) => (
+                <option key={s} value={s}>
+                  {STATUS_LABELS[s]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="block space-y-1">
+            <Text size="xs" bold>
+              Severity
+            </Text>
+            <select
+              className={fieldClass}
+              value={severity}
+              disabled={busy}
+              onChange={(e) => {
+                const next = e.target.value as Severity;
+                void run(() => onSetSeverity(next), "Severity saved.");
+              }}
+            >
+              {SEVERITY_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.value}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const result = changedFacts(draft, stored);
+            if (!result.ok) {
+              setMessage(result.error);
+              return;
+            }
+            if (Object.keys(result.input).length === 0) {
+              setMessage("Nothing changed.");
+              return;
+            }
+            void run(() => onSaveFacts(result.input), "Facts saved.");
+          }}
+        >
+          {FACT_FORM.map(({ field, label, hint }) => (
+            <label key={field} className="block space-y-1">
+              <Text size="xs" bold>
+                {label}
+              </Text>
+              <textarea
+                className={`${fieldClass} min-h-16`}
+                value={draft[field]}
+                maxLength={FIELD_LIMITS.fact}
+                placeholder={hint}
+                onChange={(e) =>
+                  setDraft((d) => ({ ...d, [field]: e.target.value }))
+                }
+              />
+            </label>
+          ))}
+          {message && (
+            <output className="block text-xs text-kumo-subtle">
+              {message}
+            </output>
+          )}
+          <div className="flex justify-end">
+            <Button type="submit" variant="primary" size="sm" disabled={busy}>
+              Save facts
+            </Button>
+          </div>
+        </form>
+      </div>
+    </aside>
+  );
+}
+
+// ── Report panel ──────────────────────────────────────────────────────
+
+/** Saves text as a file in the browser; nothing is sent to the server. */
+function downloadText(name: string, text: string, type: string) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export function ReportPanel({
+  report,
+  onGenerate,
+  onClose
+}: {
+  report: IncidentReport | null;
+  onGenerate: () => Promise<string | null>;
+  onClose: () => void;
+}) {
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const markdown = report ? reportToMarkdown(report) : null;
+
+  const generate = async () => {
+    setBusy(true);
+    const error = await onGenerate();
+    setMessage(error ?? "Report generated.");
+    setBusy(false);
+  };
+
+  return (
+    <aside
+      className="w-[28rem] shrink-0 flex flex-col border-l border-kumo-line bg-kumo-base"
+      aria-label="Incident report"
+    >
+      <div className="flex items-center justify-between px-4 py-3 border-b border-kumo-line">
+        <h2 className="text-sm font-semibold text-kumo-default">
+          Incident report
+          {report && (
+            <span className="ml-2 font-normal text-kumo-subtle">
+              version {report.version}
+            </span>
+          )}
+        </h2>
+        <Button variant="secondary" size="sm" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+      <div className="flex-1 overflow-y-auto p-3 space-y-3">
+        <Text size="xs" variant="secondary">
+          Built by code from this incident&apos;s record, your facts, the
+          timeline, findings and evidence. No AI is used and nothing is guessed:
+          empty facts show as unknown. The newest 5 versions are kept.
+        </Text>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="primary"
+            size="sm"
+            disabled={busy}
+            onClick={() => void generate()}
+          >
+            {report ? "Regenerate" : "Generate report"}
+          </Button>
+          {report && markdown && (
+            <>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  navigator.clipboard
+                    .writeText(markdown)
+                    .then(() => setMessage("Markdown copied."))
+                    .catch(() => setMessage("Could not copy. Use download."));
+                }}
+              >
+                Copy Markdown
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  downloadText(
+                    reportFileName(report, "md"),
+                    markdown,
+                    "text/markdown"
+                  )
+                }
+              >
+                Download .md
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() =>
+                  downloadText(
+                    reportFileName(report, "json"),
+                    reportToJson(report),
+                    "application/json"
+                  )
+                }
+              >
+                Download .json
+              </Button>
+            </>
+          )}
+        </div>
+        {message && (
+          <output className="block text-xs text-kumo-subtle">{message}</output>
+        )}
+        {markdown ? (
+          <pre className="whitespace-pre-wrap break-words text-xs leading-relaxed text-kumo-default bg-kumo-elevated rounded-md p-3 border border-kumo-line">
+            {markdown}
+          </pre>
+        ) : (
+          <Text size="xs" variant="secondary">
+            No report yet.
+          </Text>
         )}
       </div>
     </aside>

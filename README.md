@@ -4,7 +4,7 @@ OpsPilot AI is an AI-assisted incident investigation platform built on Cloudflar
 
 It is an independent portfolio project for a Cloudflare engineering assignment. It is not affiliated with or endorsed by Cloudflare.
 
-> **Status: in development (Phases 1 and 2 of 7 complete; Phase 3 built, its evaluation pending).** The app runs only on the developer's machine and is not deployed. See [ROADMAP.md](docs/ROADMAP.md).
+> **Status: in development (Phases 1 and 2 of 7 complete; Phase 3 built, its evaluation pending; Phase 4 in progress).** The app runs only on the developer's machine and is not deployed. See [ROADMAP.md](docs/ROADMAP.md).
 
 ## What works today
 
@@ -16,10 +16,12 @@ It is an independent portfolio project for a Cloudflare engineering assignment. 
 - An incident sidebar to create, switch between and delete incidents, with each incident's severity and status and the remaining daily usage.
 - Read-only diagnostics as evidence: DNS lookups and HTTPS `HEAD /` checks against the owner's portfolio hosts (Cloudflare's public resolver, shared hourly and daily caps, 5-minute cache labelled cached or live), and synthetic failure scenarios (errors, timeouts, redirects, injected headers) served by a local demo Worker through a service binding. SSRF protections check every redirect hop. Every result gets an evidence ID, a timeline entry and a chip in the chat, and an Evidence panel lists them ([docs/DIAGNOSTICS.md](docs/DIAGNOSTICS.md)).
 - Findings by category: observation, hypothesis or ruled out. Code refuses causal claims in observations and confirmed claims in hypotheses, so a possible cause is never shown as a root cause ([ADR-019](docs/DESIGN-DECISIONS.md)).
+- Status and facts panel: the user sets status and severity and enters customer impact, affected services, confirmed root cause, mitigation and resolution. The model can't write these.
+- Incident reports built by code from the stored record, with no AI call: every value says where it came from, and anything not entered is reported as unknown. The newest 5 versions are kept; export as Markdown (escaped) or JSON, or copy to the clipboard ([ADR-020](docs/DESIGN-DECISIONS.md)).
 - Tests with a mocked model, so CI never calls Workers AI.
 - CI on every push: format, lint, typecheck, tests, build, dependency audit and a Gitleaks secret scan of the full history.
 
-Still to come: the Phase 3 model evaluation with diagnostics enabled, then reports, runbooks and the dashboard (Phases 4 and 5).
+Still to come: the Phase 3 model evaluation with diagnostics enabled, then a short AI-written report narrative and a runbook (Phase 4), and release preparation.
 
 ## Tech stack
 

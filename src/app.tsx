@@ -4,12 +4,20 @@ import { useAgentChat } from "@cloudflare/ai-chat/react";
 import { getToolName, isToolUIPart, type UIMessage } from "ai";
 import type { IncidentAgent } from "./server";
 import { agentName } from "./guard";
-import type { IncidentSummary } from "./incidents";
+import type {
+  FactsInput,
+  IncidentFacts,
+  IncidentSummary,
+  Severity,
+  Status
+} from "./incidents";
 import {
   CreateIncidentForm,
   EvidenceChip,
   EvidencePanel,
+  FactsPanel,
   type FindingView,
+  ReportPanel,
   IncidentSidebar,
   useIncidents,
   useUsage
@@ -19,6 +27,7 @@ import {
   messageEvidenceIds,
   STATUS_LABELS
 } from "./incident-view";
+import type { IncidentReport } from "./report";
 import {
   Badge,
   Button,
@@ -45,7 +54,9 @@ import {
   BrainIcon,
   CaretDownIcon,
   BugIcon,
-  ListChecksIcon
+  ListChecksIcon,
+  NotePencilIcon,
+  FileTextIcon
 } from "@phosphor-icons/react";
 
 function ThemeToggle() {
@@ -266,11 +277,18 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
   );
   const [evidence, setEvidence] = useState<EvidenceView[]>([]);
   const [findings, setFindings] = useState<FindingView[]>([]);
-  const [showEvidence, setShowEvidence] = useState(false);
+  const [facts, setFacts] = useState<IncidentFacts>({});
+  // One side panel at a time.
+  type PanelName = "evidence" | "facts" | "report";
+  const [panel, setPanel] = useState<PanelName | null>(null);
+  const showEvidence = panel === "evidence";
+  const [report, setReport] = useState<IncidentReport | null>(null);
+  const togglePanel = (name: PanelName) =>
+    setPanel((open) => (open === name ? null : name));
   const [selectedEvidence, setSelectedEvidence] = useState<string | null>(null);
   const selectEvidence = useCallback((id: string) => {
     setSelectedEvidence(id);
-    setShowEvidence(true);
+    setPanel("evidence");
   }, []);
   const agent = useAgent<IncidentAgent>({
     agent: "IncidentAgent",
@@ -307,10 +325,12 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
           incident: { pendingResolution: string | null };
           evidence?: EvidenceView[];
           findings?: FindingView[];
+          facts?: IncidentFacts;
         } | null;
         setPendingResolution(record?.incident.pendingResolution ?? null);
         setEvidence(record?.evidence ?? []);
         setFindings(record?.findings ?? []);
+        setFacts(record?.facts ?? {});
       })
       .catch(() => setPendingResolution(null));
   }, [agent]);
@@ -334,6 +354,50 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
     },
     [agent, refreshIncident, onChanged]
   );
+
+  /** Calls one of the user's own actions; returns an error message or null. */
+  const userAction = useCallback(
+    async (
+      method: "setFacts" | "setStatus" | "setSeverity",
+      arg: FactsInput | Status | Severity
+    ): Promise<string | null> => {
+      try {
+        await agent.call(method, [arg]);
+        return null;
+      } catch (error) {
+        return error instanceof Error && error.message.includes("unchanged")
+          ? "Nothing changed."
+          : "Could not save. Check your connection and try again.";
+      } finally {
+        refreshIncident();
+        onChanged();
+      }
+    },
+    [agent, refreshIncident, onChanged]
+  );
+
+  // Load the newest stored report when the report panel opens.
+  useEffect(() => {
+    if (panel !== "report" || !connected) return;
+    agent
+      .call("getReport")
+      .then((data) => setReport((data as IncidentReport | null) ?? null))
+      .catch(() => setReport(null));
+  }, [panel, connected, agent]);
+
+  /** Builds a new report version with code; returns an error message or null. */
+  const generateReport = useCallback(async (): Promise<string | null> => {
+    try {
+      setReport((await agent.call("generateReport")) as IncidentReport);
+      return null;
+    } catch (error) {
+      return error instanceof Error && error.message.includes("too_soon")
+        ? "A report was just generated. Wait a few seconds and try again."
+        : "Could not generate the report. Check your connection and try again.";
+    } finally {
+      onChanged();
+    }
+  }, [agent, onChanged]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -376,9 +440,27 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
                 size="sm"
                 icon={<ListChecksIcon size={14} />}
                 aria-pressed={showEvidence}
-                onClick={() => setShowEvidence((open) => !open)}
+                onClick={() => togglePanel("evidence")}
               >
                 Evidence ({evidence.length})
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<NotePencilIcon size={14} />}
+                aria-pressed={panel === "facts"}
+                onClick={() => togglePanel("facts")}
+              >
+                Status and facts
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<FileTextIcon size={14} />}
+                aria-pressed={panel === "report"}
+                onClick={() => togglePanel("report")}
+              >
+                Report
               </Button>
               <Button
                 variant="secondary"
@@ -701,7 +783,25 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
           findings={findings}
           selectedId={selectedEvidence}
           onSelect={setSelectedEvidence}
-          onClose={() => setShowEvidence(false)}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === "facts" && (
+        <FactsPanel
+          facts={facts}
+          status={incident.status}
+          severity={incident.severity}
+          onSaveFacts={(input) => userAction("setFacts", input)}
+          onSetStatus={(status) => userAction("setStatus", status)}
+          onSetSeverity={(severity) => userAction("setSeverity", severity)}
+          onClose={() => setPanel(null)}
+        />
+      )}
+      {panel === "report" && (
+        <ReportPanel
+          report={report}
+          onGenerate={generateReport}
+          onClose={() => setPanel(null)}
         />
       )}
     </div>
