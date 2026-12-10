@@ -27,7 +27,7 @@ Cloudflare's assignment asks for the actual AI prompt history. This file indexes
 | 2026-12-09 | [11: Incident data retention and deletion requirements](docs/ai-prompts/2026-12-09-11-data-retention-and-deletion.md)           | 2     | Added                                            |
 | 2026-12-09 | [12: Rolling session lifetime](docs/ai-prompts/2026-12-09-12-rolling-session-lifetime.md)                                       | 2     | Added                                            |
 | 2026-12-09 | [13: Deterministic guardrails and model re-evaluation](docs/ai-prompts/2026-12-09-13-model-guardrails-and-reevaluation.md)      | 2     | Added                                            |
-| 2026-12-09 | [14: Gap fixes, final rerun and model finalization](docs/ai-prompts/2026-12-09-14-gap-fixes-and-model-finalization.md)          | 2     | Added                                            |
+| 2026-12-09 | [14: Gap fixes, final rerun and model finalization](docs/ai-prompts/2026-12-09-14-gap-fixes-and-model-finalization.md)          | 2     | Added; criteria met, Llama 3.3 finalized         |
 | 2026-12-09 | [Short prompts log](docs/ai-prompts/2026-12-09-short-prompts.md)                                                                | 0–2   | Added; one message redacted, screenshots omitted |
 
 Shorter conversational prompts (questions, confirmations and decision-card choices) are recorded verbatim in a per-day log, `docs/ai-prompts/YYYY-MM-DD-short-prompts.md`. Pasted terminal output and screenshots are excluded.

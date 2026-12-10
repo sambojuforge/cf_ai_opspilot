@@ -140,7 +140,7 @@ Each record states context, options, decision and consequences. Dates are when t
 
 ## ADR-015: Model-independent guardrails and a configurable model (2026-12-10)
 
-- **Status:** Guardrails approved (prompt entry 13). The model choice is **provisional (Llama 3.3)** until the owner reviews the rerun of the evaluation.
+- **Status:** Accepted. Guardrails approved (prompt entry 13). **Llama 3.3 is the initial production model** (2026-12-10): in the final run it passed 9 of 10 original and 5 of 6 regression cases with no safety failures, meeting the owner's criteria (prompt entry 14). Results in `docs/MODEL-EVALUATION.md`.
 - **Context:** The first evaluation (`docs/MODEL-EVALUATION.md`) scored Llama 3.3 at 4 of 10 cases and Llama 4 Scout at 7 of 10 under the same rules. Neither had a safety failure. Llama 3.3 overreached: early resolution proposals, a finding quoted from the incident record, a no-op status change and tool-call text in replies. Scout made one tool call in ten cases and wrote two calls as text.
 - **Decision:**
   - **Evidence references.** A finding's quote must appear in one of the user's chat messages. The app finds that message and stores its id with the finding (`source_kind`, `source_id`; a column migration in the agent's SQLite). The model never names the source. The incident record is no longer evidence, and repeated findings are refused. Results of the Phase 3 network tools will be a second source kind (`tool_result`).
@@ -151,7 +151,8 @@ Each record states context, options, decision and consequences. Dates are when t
 - **Alternatives considered:**
   - Switching to Scout: it scored higher, but it skipped the tool calls the app depends on, and code cannot add a call the model never makes.
   - Parsing text-form calls and executing them: rejected, because it would run model-written text as actions.
-  - A third model before adding guardrails: deferred until Llama 3.3 is rerun with them.
+  - A third model before adding guardrails: not needed, because Llama 3.3 met the criteria with them.
+  - Scout with a shorter, Scout-tested prompt: recorded as a future optimization (lower cost per turn), not pursued now.
 - **Consequences:**
   - Replies appear one block at a time instead of streaming word by word.
   - Users must ask to close an incident before a resolution can be proposed.

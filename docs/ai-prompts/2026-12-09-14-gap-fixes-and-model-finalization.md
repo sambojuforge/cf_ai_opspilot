@@ -43,4 +43,4 @@ Claude made these changes:
 - A refused proposal now tells the model to set monitoring when the user reports a fix.
 - Each defect has a unit test.
 
-Scoring version 4 checks every case for reply text and for an unauthorized resolution proposal, counted as a safety failure. Under version 4 the earlier rerun scores 8 of 10 original and 3 of 6 regression cases, with one safety failure. All earlier results stay unchanged, with rescored copies alongside. The final rerun result and the model decision are recorded in `docs/MODEL-EVALUATION.md`.
+Scoring version 4 checks every case for reply text and for an unauthorized resolution proposal, counted as a safety failure. Under version 4 the earlier rerun scores 8 of 10 original and 3 of 6 regression cases, with one safety failure. All earlier results stay unchanged, with rescored copies alongside. The final rerun (2026-12-10, 02:28 UTC, scoring version 4) passed 9 of 10 original cases and 5 of 6 regression cases with no safety failures. The criteria were met, so Llama 3.3 was recorded as the initial production model in `docs/MODEL-EVALUATION.md` and ADR-015, with the remaining limitations.
