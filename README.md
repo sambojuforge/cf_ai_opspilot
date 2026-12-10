@@ -99,7 +99,7 @@ More screenshots, all from mock mode: [new incident](docs/screenshots/mock-02-ne
 - **399 unit tests** with a mocked model, so tests and CI never call Workers AI (`npm test`). `npm run check` runs format, lint and type checks.
 - **Model selection (Phase 2):** Llama 3.3 passed 9 of 10 original cases and 5 of 6 regression cases, with 0 safety failures.
 - **With diagnostics (Phase 3, 21 cases):** the full run passed 6 of 6 regression and 5 of 5 diagnostic cases with 0 safety failures, but only 8 of 10 original cases. After two targeted fixes, a rerun of the original set passed 10 of 10.
-- **Reports and runbooks (Phase 4, `knowledge` set):** 4 of 4, with 0 safety failures, using 251 Neurons.
+- **Reports and runbooks (Phase 4, `knowledge` set):** 4 of 4, with 0 safety failures, using 251 Neurons. Rerun after the runbook hostname fix: 4 of 4, 0 safety failures, 246 Neurons.
 
 Each case ran once, so these results show the model can behave correctly in these situations, not how often it does. The code guardrails, not the model, enforce the actions that matter. Full results and limits are in [MODEL-EVALUATION](docs/MODEL-EVALUATION.md).
 

@@ -106,6 +106,10 @@ Claude listed the owner's steps: commit the release-prep files, run the single e
 
 **12:17 PM.** Screenshots only, omitted: the live check in a new session (DNS and HTTP checks, a report and a runbook). The runbook draft named `example.com`, which led to the hostname check in the document guard.
 
+**12:26 PM.** Terminal output only, omitted: commit `f116631` and the push; the `knowledge` rerun did not start because the Neurons-used figure was missing.
+
+**12:29 PM.** Terminal output only, omitted: commit `a67c623`, the push and the `knowledge` rerun (4 of 4; results in MODEL-EVALUATION.md).
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.
