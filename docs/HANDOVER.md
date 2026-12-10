@@ -27,8 +27,8 @@ OpsPilot AI is the owner's submission for Cloudflare's optional AI-application a
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0 to 3 | Done. Phase 3 evaluation passed on 2026-12-10 (21 cases; original set 10 of 10 in a targeted rerun; 6 of 6 regression; 5 of 5 diagnostics; 0 safety failures). No rerun is needed                  |
 | 4      | Done: facts and status, code-built reports, AI-drafted narratives and runbooks with a document guard. `knowledge` evaluation 4 of 4, 251 Neurons; rerun after the hostname fix 4 of 4, 246 Neurons |
-| 5      | In progress: mock mode, client-side simulated demo, tighter public limits, global incident cap, kill switch verified locally, unlisted-app controls, release gates. 399 unit tests pass            |
-| 6      | Not started: deployment needs the owner's approval                                                                                                                                                 |
+| 5      | Done: mock mode, client-side simulated demo, tighter public limits, global incident cap, kill switch verified locally, unlisted-app controls, release gates. 400 unit tests pass                   |
+| 6      | Deployed and smoke-tested on 2026-12-10; publishing the repository needs the owner's approval                                                                                                      |
 | 7      | After submission                                                                                                                                                                                   |
 
 Evaluation spending: about 1,900 of the 50,000-Neuron local evaluation allowance used. Workers AI is billed at $0.011 per 1,000 Neurons past the daily free 10,000.
@@ -45,24 +45,20 @@ Evaluation spending: about 1,900 of the 50,000-Neuron local evaluation allowance
 
 ## Next steps
 
-| #   | Step                                                                                                                                   | Commands or files                                                                                                                                  | Done when                                                       |
-| --- | -------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
-| 1   | Commit the release batch (mock mode, simulated demo, release gates, unlisted-app controls, README, handover, prompt entries 22 and 23) | `npm run types`, `npm run check`, `npm test`, explicit `git add`, commit, push                                                                     | CI green on `dev`                                               |
-| 2   | Live check of the changed model path, in Chrome                                                                                        | `npm run dev`, then Scenario G in [DEMO-SCENARIOS](DEMO-SCENARIOS.md): one chat turn, a report and a runbook (under 1,000 Neurons, about $0.01)    | Reply uses evidence IDs, both drafts generated, no guard errors |
-| 3   | Fresh-clone check                                                                                                                      | `git clone` into an empty folder, `npm ci`, `npm run setup`, `npm run dev:mock`; then `npm run build` and `npm run check:dist` without `.dev.vars` | Mock flow works; dist check passes                              |
-| 4   | Owner decisions                                                                                                                        | F1 and F6 history rewrite, F5 rename, deploy approval, WAF rate-limit rule and Bot Fight Mode, Custom Domain record                                | Recorded in the readiness review                                |
-| 5   | Prepare the deploy                                                                                                                     | Hostname from private configuration (not the repository); production `SESSION_SECRET` with `wrangler secret put`; finish `_incoming/deploy.yml`    | Dry run (`wrangler deploy --dry-run`) clean                     |
-| 6   | Deploy and smoke test, after approval                                                                                                  | The "At deploy" list in [RELEASE-GATES](reviews/RELEASE-GATES.md)                                                                                  | Every item passes; otherwise maintenance mode and report        |
-| 7   | Demo video, publish the repository, submission details                                                                                 | [DEMO-VIDEO-PLAN](DEMO-VIDEO-PLAN.md); readiness review "Before changing visibility"                                                               | Owner approves each                                             |
+Done on 2026-12-10: release batch, live local check, fresh-clone check, deploy approval (prompt entries 25 and 26, no WAF rule), merge to `main` (`68b01c4`), production deploy, smoke test and second deploy ([RELEASE-GATES](reviews/RELEASE-GATES.md)).
 
-If deployment stalls, submit with the repository first and list the deployment blockers separately.
+| #   | Step                                              | Commands or files                                                              | Done when           |
+| --- | ------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------- |
+| 1   | Owner decisions before publishing                 | F1 and F6 history rewrite, F5 rename (readiness review)                        | Recorded            |
+| 2   | Publish the public repository, submission details | Readiness review "Before changing visibility" (no demo video: prompt entry 31) | Owner approves each |
+| 3   | Review the open Dependabot updates                | Merge into `dev`, test, release through a pull request to `main`               | CI green            |
 
 ## Open risks
 
 - The production hostname and an unpublished domain remain in git history until the approved rewrite (F1, F6).
 - Workers AI has no Cloudflare-side spending cap; the app's ledger is the enforced cap ([OPERATIONS](OPERATIONS.md#residual-financial-risks)).
 - Evaluation results are from single runs.
-- Closing already-open WebSockets on a mode change relies on Durable Objects restarting with the new version; check it at deploy.
+- Closing already-open WebSockets on a mode change relies on Durable Objects restarting with the new version; verified in production on 2026-12-10.
 
 ## Continuation prompt
 

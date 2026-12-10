@@ -119,7 +119,7 @@ const MAX_HEADER_CHARS = 200;
 /** Fixed request headers; the user's own headers are never forwarded. */
 export const HTTP_REQUEST_HEADERS: Record<string, string> = {
   "user-agent":
-    "OpsPilot-AI-diagnostics/0.1 (+https://github.com/sambojuforge/cloudflare-opspilot-ai)",
+    "OpsPilot-AI-diagnostics/0.1 (+https://github.com/sambojuforge/cf_ai_opspilot)",
   accept: "*/*"
 };
 
