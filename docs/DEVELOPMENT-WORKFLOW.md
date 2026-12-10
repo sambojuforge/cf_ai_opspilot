@@ -101,7 +101,7 @@ Two workflows replace the starter's workflows.
 - Third-party actions pinned to full commit SHAs.
 - Never deploys anything.
 
-**`deploy.yml`** is triggered only by `workflow_dispatch`, with a guard that the ref is `refs/heads/main`:
+**`deploy.yml`** (drafted, not yet run) is triggered only by `workflow_dispatch`, with a guard that the ref is `refs/heads/main`:
 
 - Re-runs the CI checks, then `wrangler deploy` using a least-privilege API token stored as a repository secret.
 - No `pull_request` or `pull_request_target` triggers, so pull requests can never reach deployment credentials.

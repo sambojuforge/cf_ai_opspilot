@@ -49,6 +49,12 @@ The report's Markdown escaping was too aggressive; Claude relaxed it to characte
 
 > continue
 
+**1:38 AM.**
+
+> what are the things I need to do here?
+
+Claude listed the owner's steps: commit the release-prep files, run the single evaluation after the 6 PM reset, and the decisions due before release.
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

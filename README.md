@@ -58,7 +58,7 @@ There is intentionally no deploy script. Production deploys run only from `main`
 - [Development workflow](docs/DEVELOPMENT-WORKFLOW.md): branches, local-only development, CI, release process.
 - [Architecture](docs/ARCHITECTURE.md): components, a chat turn, where state lives, Free-plan fit.
 - [Design decisions](docs/DESIGN-DECISIONS.md): architecture decision records.
-- [Diagnostics](docs/DIAGNOSTICS.md): the DNS and HTTP tools, allowlist, demo Worker, limits and limitations. [Threat model](docs/THREAT-MODEL.md). [Phase 3 review](docs/reviews/PHASE-3-REVIEW.md).
+- [Diagnostics](docs/DIAGNOSTICS.md): the DNS and HTTP tools, allowlist, demo Worker, limits and limitations. [Threat model](docs/THREAT-MODEL.md). [Phase 3 review](docs/reviews/PHASE-3-REVIEW.md). [Public-readiness review](docs/reviews/PUBLIC-READINESS-REVIEW.md).
 - [Model evaluation](docs/MODEL-EVALUATION.md): how the model was chosen, results, and the planned Phase 3 run.
 - [Costs](docs/COSTS.md): Free plan allowances, usage estimates and cost controls (target: $0 a month).
 - [Security](SECURITY.md): controls in place and how to report a vulnerability.
