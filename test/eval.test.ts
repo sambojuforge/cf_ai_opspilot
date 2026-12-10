@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MockLanguageModelV4 } from "ai/test";
-import { evalBudget, isEvalModelKey } from "../eval/budget";
+import { evalBudget, isEvalModelKey, paidNeurons } from "../eval/budget";
 import { CASES } from "../eval/cases";
 import { checkFailure, runCase, summarizeRun } from "../eval/run";
 import { gatedModel } from "../src/incident-turn";
@@ -22,9 +22,35 @@ describe("evaluation budget", () => {
   });
 
   it("caps the run at 5,000 Neurons and keeps 1,000 in reserve", () => {
-    expect(evalBudget("0")).toEqual({ ok: true, neurons: 5_000 });
-    expect(evalBudget("5000")).toEqual({ ok: true, neurons: 4_000 });
+    expect(evalBudget("0")).toEqual({ ok: true, neurons: 5_000, allowance: 0 });
+    expect(evalBudget("5000")).toEqual({
+      ok: true,
+      neurons: 4_000,
+      allowance: 0
+    });
     expect(evalBudget("6500").ok).toBe(false);
+  });
+
+  it("uses the authorized paid allowance, never more than 5,000 a run", () => {
+    expect(evalBudget("9000", "4000")).toEqual({
+      ok: true,
+      neurons: 4_000,
+      allowance: 4_000
+    });
+    expect(evalBudget("9000", "50000")).toEqual({
+      ok: true,
+      neurons: 5_000,
+      allowance: 50_000
+    });
+    expect(evalBudget("9000", "1000").ok).toBe(false);
+    expect(evalBudget("0", "50001").ok).toBe(false);
+    expect(evalBudget("0", "-1").ok).toBe(false);
+    expect(evalBudget("0", "1.5").ok).toBe(false);
+  });
+
+  it("estimates the Neurons beyond the free allowance", () => {
+    expect(paidNeurons(9_000, 2_500)).toBe(1_500);
+    expect(paidNeurons(1_000, 2_500)).toBe(0);
   });
 
   it("only knows the two candidate models", () => {

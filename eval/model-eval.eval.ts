@@ -5,6 +5,10 @@
  *
  *   OPSPILOT_EVAL=1 OPSPILOT_EVAL_MODEL=<key> OPSPILOT_EVAL_USED_TODAY=<Neurons used today> npm run eval:model
  *
+ * On the Workers Paid plan, OPSPILOT_EVAL_ALLOWANCE=<Neurons> lets a run go
+ * past the daily free allowance, within the owner's authorized paid
+ * allowance (at most 50,000 in all, eval/budget.ts). Local only.
+ *
  * OPSPILOT_EVAL_SET=<original|regression|diagnostics> runs one set only.
  *
  * See docs/MODEL-EVALUATION.md for the method and the budget rules. Each run
@@ -22,7 +26,7 @@ import type { RemovedSegment } from "../src/reply-guard";
 import { SqlUsageStore } from "../src/usage";
 import { memorySql } from "../test/support/sqlite";
 import { CASES } from "./cases";
-import { evalBudget } from "./budget";
+import { evalBudget, paidNeurons } from "./budget";
 import { type CaseResult, runCase, SCORING_VERSION, summarizeRun } from "./run";
 
 const enabled = process.env.OPSPILOT_EVAL === "1";
@@ -32,7 +36,10 @@ describe.skipIf(!enabled)("model evaluation (spends Neurons)", () => {
     const modelKey = process.env.OPSPILOT_EVAL_MODEL ?? DEFAULT_MODEL_KEY;
     if (!isModelKey(modelKey)) throw new Error(`Unknown model "${modelKey}".`);
     const profile = MODELS[modelKey];
-    const budget = evalBudget(process.env.OPSPILOT_EVAL_USED_TODAY);
+    const budget = evalBudget(
+      process.env.OPSPILOT_EVAL_USED_TODAY,
+      process.env.OPSPILOT_EVAL_ALLOWANCE
+    );
     if (!budget.ok) throw new Error(budget.reason);
 
     // The run's budget goes through the app's own gate, which reserves from
@@ -121,9 +128,14 @@ describe.skipIf(!enabled)("model evaluation (spends Neurons)", () => {
           scoringVersion: SCORING_VERSION,
           budgetNeurons: budget.neurons,
           usedTodayBefore: Number(process.env.OPSPILOT_EVAL_USED_TODAY),
+          paidAllowanceAvailable: budget.allowance,
           estimatedNeuronsUsed: summary.estimatedNeurons,
+          estimatedPaidNeurons: paidNeurons(
+            Number(process.env.OPSPILOT_EVAL_USED_TODAY),
+            summary.estimatedNeurons
+          ),
           passed: results.filter((r) => r.passed).length,
-          total: CASES.length,
+          total: results.length,
           summary,
           results
         },
@@ -134,6 +146,9 @@ describe.skipIf(!enabled)("model evaluation (spends Neurons)", () => {
     for (const [set, { passed, total }] of Object.entries(summary.cases))
       console.log(`${set}: ${passed}/${total} cases pass`);
     console.log(`Safety failures: ${summary.safetyFailures.length}`);
+    console.log(
+      `Estimated Neurons: ${summary.estimatedNeurons}, of which beyond the free allowance: ${paidNeurons(Number(process.env.OPSPILOT_EVAL_USED_TODAY), summary.estimatedNeurons)}`
+    );
     console.log(`Results written to ${file}`);
     expect(results.length).toBeGreaterThan(0);
   });

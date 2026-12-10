@@ -74,8 +74,17 @@ Some of these are now prevented in code. Findings need quoted evidence, which is
 
 - The run goes through the app's budget gate, with its own ledger of at most **5,000 Neurons**.
 - **Existing usage is counted.** The script refuses to start without `OPSPILOT_EVAL_USED_TODAY`, the Neurons the Cloudflare dashboard shows as used today. It caps the run at the smaller of 5,000 and 10,000 − 1,000 (reserve) − that figure. If that leaves fewer than 3,000, it refuses and asks for a run after 00:00 UTC.
+- **Paid allowance (local only, prompt entry 20).** On the Workers Paid plan, `OPSPILOT_EVAL_ALLOWANCE` lets a run go past the free 10,000 Neurons, within the owner's authorized allowance of at most 50,000 extra Neurons in total (billed at $0.011 per 1,000). The cap becomes the smaller of 5,000 and 10,000 + allowance − 1,000 − used today. Each results file records the Neurons available, used, and estimated beyond the free allowance; the running total is kept in the table under "Paid allowance used". The app's own budgets in `src/limits.ts` are not changed by it.
 - The gate's per-reply limit (1,000 Neurons) and input cap (6,000 estimated tokens) apply as in the app. If a limit stops a case, the run stops and the case counts as failed.
 - `npm test` and CI never run the evaluation: it has its own config (`eval/vitest.config.ts`) and only runs with `OPSPILOT_EVAL=1`.
+
+## Paid allowance used
+
+Authorized: 50,000 Neurons beyond the daily free allowance (prompt entry 20). Estimates from the results files; the Cloudflare dashboard is authoritative.
+
+| Run      | Neurons used (estimated) | Beyond the free allowance (estimated) | Running total |
+| -------- | ------------------------ | ------------------------------------- | ------------- |
+| None yet |                          |                                       | 0             |
 
 ## How to run
 

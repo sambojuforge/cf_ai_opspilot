@@ -34,6 +34,7 @@ Cloudflare's assignment asks for the actual AI prompt history. This file indexes
 | 2026-12-10 | [17: Phase 3 wrap-up, review and evaluation plan](docs/ai-prompts/2026-12-10-17-phase3-wrapup-and-review.md)                            | 3     | Added, nothing to redact                         |
 | 2026-12-10 | [18: Single evaluation run and accelerated completion plan](docs/ai-prompts/2026-12-10-18-single-eval-and-accelerated-plan.md)          | 3–6   | Added, nothing to redact                         |
 | 2026-12-10 | [19: Accelerated plan approval and Phase 4 commits 1 and 2](docs/ai-prompts/2026-12-10-19-accelerated-plan-phase4-start.md)             | 4     | Added, nothing to redact                         |
+| 2026-12-10 | [20: Paid plan, financial protection and accelerated completion](docs/ai-prompts/2026-12-10-20-paid-plan-and-safeguards.md)             | 3–7   | Added, nothing to redact                         |
 | 2026-12-09 | [Short prompts log](docs/ai-prompts/2026-12-09-short-prompts.md)                                                                        | 0–2   | Added; one message redacted, screenshots omitted |
 | 2026-12-10 | [Short prompts log](docs/ai-prompts/2026-12-10-short-prompts.md)                                                                        | 3     | Added                                            |
 
