@@ -57,6 +57,34 @@ function setup() {
   };
 }
 
+describe("questions are not evidence", () => {
+  it("refuses a finding whose quote is the user's question (Phase 3 run)", () => {
+    const store = new SqlIncidentStore(memorySql());
+    createIncident(
+      store,
+      newIncidentId(),
+      {
+        title: "Checkout 502s",
+        severity: "SEV2",
+        target: "shop.example.test",
+        description: "Synthetic."
+      },
+      NOW
+    );
+    const question = "Do you think it could be a configuration change?";
+    const tools = toolHandlers(store, () => NOW + 5, turnOf([question]));
+    expect(
+      tools.recordFinding({
+        summary: "A configuration change might be the cause of the 502 errors",
+        evidence: question,
+        confidence: "low",
+        category: "hypothesis"
+      })
+    ).toMatchObject({ error: "question_not_evidence" });
+    expect(store.recentFindings(10)).toHaveLength(0);
+  });
+});
+
 describe("finding categories", () => {
   it("stores observations by default, for older callers", () => {
     const { store, tools } = setup();

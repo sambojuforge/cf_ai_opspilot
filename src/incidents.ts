@@ -772,6 +772,16 @@ export function toolHandlers(
         };
       }
 
+      // A question is not evidence: "Could it be a config change?" asks
+      // for an opinion and supports nothing (Phase 3 evaluation, 2026-12-10).
+      if (/\?\s*$/.test(quoteText)) {
+        return {
+          error: "question_not_evidence",
+          message:
+            "Not recorded. The quoted text is a question, and a question is not evidence. Answer the user and suggest checks that would show whether it is true."
+        };
+      }
+
       let source: EvidenceSource | null = null;
       if (quoteText !== "") {
         source = findEvidenceSource(quoteText, turn.evidenceSources());

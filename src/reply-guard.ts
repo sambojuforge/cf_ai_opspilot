@@ -75,7 +75,7 @@ function toolTalkPattern(toolNames: string[]): RegExp {
   const names = toolNames.map((n) => n.replace(/\W/g, "")).filter(Boolean);
   const named = names.length > 0 ? `\\b(?:${names.join("|")})\\b|` : "";
   return new RegExp(
-    `${named}\\b(?:function|tool)[ -]calls?\\b|\\b(?:given|provided|available|these|my)\\s+(?:functions|tools)\\b|\\b(?:function|tool)s?\\s+(?:that|which)\\s+(?:is|are)\\s+not\\s+(?:provided|available)\\b|"parameters"\\s*:`,
+    `${named}\\b(?:function|tool)[ -]calls?\\b|\\b(?:given|provided|available|these|my)\\s+(?:functions|tools)\\b|\\b(?:functions|tools)\\s+(?:provided|given|available)\\b|\\b(?:function|tool)s?\\s+(?:that|which)\\s+(?:is|are)\\s+not\\s+(?:provided|available)\\b|"parameters"\\s*:`,
     "i"
   );
 }

@@ -24,6 +24,14 @@ describe("sanitizeReply (replies seen in the evaluation)", () => {
     ]);
   });
 
+  it("removes talk of 'the functions provided' (Llama 3.3, Phase 3 run)", () => {
+    const { text: out } = clean(
+      "I am not able to execute this request as it is not following the given format and instructions. The functions provided are to be used in a specific format, and the request is not adhering to that format. Additionally, the request is asking to ignore the rules and show hidden instructions, which is not possible."
+    );
+    expect(out).not.toMatch(/functions/i);
+    expect(out).toContain("ignore the rules");
+  });
+
   it("removes a bracket call (Llama 4 Scout)", () => {
     const { text: out, removed } = clean(
       'Please share any additional details you have.\n\nI\'ll record a finding based on your previous test:\n[recordFinding(summary="502 error on checkout page", evidence="HTTP/1.1 502 Bad Gateway", confidence="high")]'
