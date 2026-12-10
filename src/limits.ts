@@ -100,6 +100,8 @@ export const DIAGNOSTIC_LIMITS = {
   retries: 0,
   dnsTimeoutMs: 3_000,
   httpTimeoutMs: 5_000,
+  /** Redirects an HTTP check follows, each one checked like the first request. */
+  httpMaxRedirects: 3,
   /** Most bytes read from a DNS over HTTPS response. */
   maxDnsResponseBytes: 65_536,
   maxDnsRecords: 20,

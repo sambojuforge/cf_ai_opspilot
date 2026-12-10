@@ -161,7 +161,7 @@ Each record states context, options, decision and consequences. Dates are when t
 
 ## ADR-016: Diagnostic tools, target allowlist and limits (2026-12-09)
 
-- **Status:** Accepted (plan approved by the owner with requirements, prompt entry 15). DNS lookups implemented in Phase 3 commit 1; the HTTP check follows.
+- **Status:** Accepted (plan approved by the owner with requirements, prompt entry 15). DNS lookups implemented in Phase 3 commit 1; the HTTP check in commit 3 (ADR-018).
 - **Context:** The brief asks for real DNS and HTTP diagnostics with evidence-based reasoning. The app is a public demo on the Free plan, so the tools must not become a way to probe internal services or third-party sites, must not burden the owner's portfolio site, and must fit the Free plan's per-invocation subrequest limit.
 - **Decision:**
   - **Registered tools only.** The model can call `lookupDns` (and later the HTTP check) with validated inputs. It cannot set the resolver, headers, methods, ports or bodies.
@@ -180,3 +180,11 @@ Each record states context, options, decision and consequences. Dates are when t
 - **Decision:** A second Worker, `demo-targets/` (`opspilot-demo-targets`), returns synthetic answers. The main Worker reaches it only through the `DEMO_TARGETS` service binding. In local development the Cloudflare Vite plugin runs it as an auxiliary Worker in the same session; the dev server does not route browser requests to it. Its config sets `workers_dev: false` and `preview_urls: false`. Its names use the reserved `.test` domain and documentation addresses, and every result is flagged `synthetic`.
 - **Alternatives considered:** deploying it to a public `workers.dev` URL now (breaks the no-deploy rule and gives anyone a target); third-party test endpoints (not owned, can change or disappear); mock-only scenarios (would not exercise a real request path).
 - **Consequences:** Demo checks never cross the internet, so they test the app's handling of results, not real network paths. That is stated in every synthetic result. Deploying the main Worker later also requires deploying this Worker, at the approved release.
+
+## ADR-018: HTTP check limited to HEAD on the root path (2026-12-10)
+
+- **Status:** Accepted (decision D2, prompt entry 15). Implemented in Phase 3 commit 3.
+- **Context:** HTTP checks are the most useful diagnostic and the riskiest: a request tool can be turned against internal addresses through redirects or DNS, or used to load someone's site. The owner allowed only read-only checks of the portfolio, within global limits, plus synthetic scenarios.
+- **Decision:** `checkHttpEndpoint` takes a hostname or an https URL with path `/`. The app rebuilds the URL from the checked hostname and sends one `HEAD` with fixed headers, redirects off. For portfolio hosts it first checks through the fixed resolver that every A and AAAA address is public. Redirects are followed only after the same checks and within the same scope, at most 3. Only allowlisted response headers are kept. Every request to a portfolio host, each hop included, is admitted by the global ledger against 10 per hour and 50 per day. Completed portfolio results are cached for five minutes. Demo names go to the demo Worker's HTTP scenarios through the service binding.
+- **Alternatives considered:** `GET` with a body preview (more load and more untrusted content, not approved); a `GET` fallback when `HEAD` is refused (not approved); following redirects automatically (each hop must be checked and counted); resolving and connecting to a pinned IP (not possible with Workers `fetch`); no address check (the allowlist already fixes the hosts, but the check is cheap defense in depth).
+- **Consequences:** A site that answers `HEAD` differently from `GET` is reported as it answers `HEAD`. Each portfolio check costs up to 3 requests to the resolver per hop, within the per-turn budget of 24. The address check can't prevent DNS rebinding between the check and the request; the two-host allowlist is the main control.

@@ -18,9 +18,6 @@ export const PORTFOLIO_HOSTS = ["samboju.com", "www.samboju.com"] as const;
  */
 export const DEMO_ZONE = "opspilot-demo.test";
 
-/** Host of the demo Worker's HTTP scenarios. */
-export const DEMO_HTTP_HOST = `app.${DEMO_ZONE}`;
-
 export type TargetScope = "portfolio" | "demo";
 
 export type HostCheck =

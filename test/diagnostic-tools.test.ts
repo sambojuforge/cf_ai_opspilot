@@ -14,6 +14,7 @@ import { createIncident, newIncidentId } from "../src/incidents";
 import { SqlIncidentStore } from "../src/incident-store";
 import { DIAGNOSTIC_LIMITS, MAX_TOOL_CALLS_PER_INCIDENT } from "../src/limits";
 import { answerDemoQuery } from "../demo-targets/src/zone";
+import { demoHttp, portfolioHttp } from "./support/http";
 import { memorySql } from "./support/sqlite";
 
 const NOW = 1_800_000_000;
@@ -92,6 +93,7 @@ function setup(overrides: Partial<DiagnosticDeps> = {}) {
     global: globalLedger().ledger,
     session: { admit: async (t) => sessionCounters.admit(SESSION_RULES, t) },
     dns: { portfolio: portfolio.transport, demo: demo.transport },
+    http: { portfolio: portfolioHttp().transport, demo: demoHttp().transport },
     origin: "local_dev",
     messageId: "m1",
     ...overrides

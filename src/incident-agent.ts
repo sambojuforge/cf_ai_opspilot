@@ -24,6 +24,7 @@ import {
 } from "./incidents";
 import { gatedModel, incidentTurn, turnContext } from "./incident-turn";
 import { demoDnsTransport, publicDnsTransport } from "./diagnostics/dns";
+import { demoHttpTransport, publicHttpTransport } from "./diagnostics/http";
 import type { DiagnosticDeps } from "./diagnostics/tools";
 import { IncidentLifecycle } from "./incident-lifecycle";
 import { SqlIncidentStore, SqlMeta } from "./incident-store";
@@ -138,6 +139,10 @@ export class IncidentAgent extends AIChatAgent<Env> {
       dns: {
         portfolio: publicDnsTransport(),
         demo: demoDnsTransport(this.env.DEMO_TARGETS)
+      },
+      http: {
+        portfolio: publicHttpTransport(publicDnsTransport()),
+        demo: demoHttpTransport(this.env.DEMO_TARGETS)
       },
       // Vite sets DEV in the local dev server only; built code reports cloudflare.
       origin: import.meta.env.DEV ? "local_dev" : "cloudflare"

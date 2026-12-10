@@ -179,6 +179,14 @@ Note: this message described how the owner's local folders are stored and backed
 
 **11:29 PM.** Terminal output only, omitted: Phase 3 commit 1 was committed and pushed (`5d6b29f`, clean Gitleaks scan). It contained a local user name. No new instruction.
 
+**11:42 PM.** Terminal output and a screenshot, omitted. The output showed checks and tests (230 passed) for Phase 3 commit 2 and the dev server log. The screenshot showed two identical lookups of `missing.opspilot-demo.test` answered with one evidence ID (EV-4), one evidence chip under the reply and the Evidence button.
+
+**11:43 PM.** Terminal output only, omitted: Phase 3 commit 2 was committed and pushed (`26bbbea`, clean Gitleaks scan). It contained a local user name.
+
+**11:43 PM.** Context: Claude had said the next commit is the HTTP check (HEAD to `/` on the portfolio hosts under the global limits, checks on every redirect hop and address, a header allowlist, demo HTTP scenarios) and offered to start it later given the hour.
+
+> go
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

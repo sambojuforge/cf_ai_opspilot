@@ -18,7 +18,7 @@ It is an independent portfolio project for a Cloudflare engineering assignment. 
 - Tests with a mocked model, so CI never calls Workers AI.
 - CI on every push: format, lint, typecheck, tests, build, dependency audit and a Gitleaks secret scan of the full history.
 
-Still to come: the HTTP check, findings by category and the evidence view (rest of Phase 3), then reports, runbooks and the dashboard (Phases 4 and 5).
+Still to come: findings by category (rest of Phase 3), then reports, runbooks and the dashboard (Phases 4 and 5).
 
 ## Tech stack
 

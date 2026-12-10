@@ -4,7 +4,8 @@
  * service binding. Read-only: it accepts GET and HEAD only, stores nothing
  * and calls nothing.
  */
-import { answerDemoQuery, isSlowName } from "./zone";
+import { answerDemoHttp } from "./http";
+import { answerDemoQuery, DEMO_ZONE, isSlowName } from "./zone";
 
 /** Longer than the app's DNS timeout, so the timeout scenario is real. */
 const SLOW_DNS_DELAY_MS = 4_000;
@@ -26,6 +27,21 @@ export default {
       if (isSlowName(name)) await wait(SLOW_DNS_DELAY_MS);
       return Response.json(answerDemoQuery(name, type), {
         headers: { "content-type": "application/dns-json" }
+      });
+    }
+
+    // HTTP scenarios: HEAD to "/" on a demo-zone name only.
+    if (
+      request.method === "HEAD" &&
+      url.pathname === "/" &&
+      url.search === "" &&
+      url.hostname.endsWith(`.${DEMO_ZONE}`)
+    ) {
+      const answer = answerDemoHttp(url.hostname);
+      if (answer.delayMs > 0) await wait(answer.delayMs);
+      return new Response(null, {
+        status: answer.status,
+        headers: answer.headers
       });
     }
 

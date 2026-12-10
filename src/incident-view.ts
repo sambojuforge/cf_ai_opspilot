@@ -173,6 +173,7 @@ export function evidenceSummary(e: EvidenceView): string {
   if (e.status === "rejected")
     return `Not run: ${(e.error ?? "refused").replace(/_/g, " ")}.`;
   if (e.status === "timed_out") return "No answer before the timeout.";
+  if (e.tool === "http") return httpEvidenceSummary(e);
   let parsed: StoredObservation | null = null;
   try {
     parsed = e.result ? (JSON.parse(e.result) as StoredObservation) : null;
@@ -197,6 +198,38 @@ export function evidenceSummary(e: EvidenceView): string {
   return `${rcode}, ${records.length} record${records.length === 1 ? "" : "s"}${
     data.length > 0 ? `: ${data.join(", ")}${more}` : ""
   }`;
+}
+
+interface StoredHttpObservation {
+  outcome?: unknown;
+  finalStatus?: unknown;
+  hops?: unknown;
+  redirectNotFollowed?: unknown;
+}
+
+function httpEvidenceSummary(e: EvidenceView): string {
+  let parsed: StoredHttpObservation | null = null;
+  try {
+    parsed = e.result ? (JSON.parse(e.result) as StoredHttpObservation) : null;
+  } catch {
+    parsed = null;
+  }
+  if (e.status === "failed")
+    return `Failed: ${(e.error ?? "unknown error").replace(/_/g, " ")}`;
+  const status =
+    typeof parsed?.finalStatus === "number"
+      ? `HTTP ${parsed.finalStatus}`
+      : "no response";
+  const hops = Array.isArray(parsed?.hops) ? parsed.hops.length : 0;
+  const redirects =
+    hops > 1 ? ` after ${hops - 1} redirect${hops === 2 ? "" : "s"}` : "";
+  const outcome = typeof parsed?.outcome === "string" ? parsed.outcome : "";
+  if (outcome === "responded" || outcome === "") return `${status}${redirects}`;
+  const target =
+    typeof parsed?.redirectNotFollowed === "string"
+      ? ` to ${parsed.redirectNotFollowed}`
+      : "";
+  return `${status}${redirects}; ${outcome.replace(/_/g, " ")}${target}`;
 }
 
 /** Measurement time in UTC, or a dash when nothing was measured. */

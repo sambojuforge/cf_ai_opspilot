@@ -33,6 +33,7 @@ import {
   measuredLabel,
   messageEvidenceIds
 } from "../src/incident-view";
+import { demoHttp, portfolioHttp } from "./support/http";
 import { memorySql } from "./support/sqlite";
 import { turnOf } from "./support/turn";
 
@@ -99,6 +100,7 @@ function setup(overrides: Partial<DiagnosticDeps> = {}) {
     global: sharedGlobal(),
     session: { admit: async (t) => sessionCounters.admit(SESSION_RULES, t) },
     dns: { portfolio: portfolio.transport, demo: demo.transport },
+    http: { portfolio: portfolioHttp().transport, demo: demoHttp().transport },
     origin: "local_dev",
     messageId: "m1",
     ...overrides
@@ -485,5 +487,45 @@ describe("evidence panel helpers", () => {
     );
     expect(measuredLabel(NOW * 1000)).toBe("2027-01-15 08:00:00 UTC");
     expect(measuredLabel(null)).toBe("not measured");
+  });
+});
+
+describe("HTTP evidence in the panel", () => {
+  const http = {
+    ...STORED,
+    id: "EV-3",
+    tool: "http" as const,
+    target: "HEAD https://samboju.com/"
+  };
+  it("summarizes status, redirects and unfollowed redirects", () => {
+    expect(
+      evidenceSummary({
+        ...http,
+        result: JSON.stringify({
+          outcome: "responded",
+          finalStatus: 200,
+          hops: [{}, {}]
+        })
+      })
+    ).toBe("HTTP 200 after 1 redirect");
+    expect(
+      evidenceSummary({
+        ...http,
+        result: JSON.stringify({
+          outcome: "redirect_not_followed",
+          finalStatus: 302,
+          hops: [{}],
+          redirectNotFollowed: "https://example.com/"
+        })
+      })
+    ).toBe("HTTP 302; redirect not followed to https://example.com/");
+    expect(
+      evidenceSummary({
+        ...http,
+        status: "failed",
+        result: null,
+        error: "address_refused"
+      })
+    ).toBe("Failed: address refused");
   });
 });

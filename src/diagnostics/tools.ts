@@ -11,6 +11,7 @@ import { tool } from "ai";
 import { z } from "zod";
 import {
   chargeToolCall,
+  type DiagnosticTool,
   type EvidenceInput,
   type EvidenceStatus,
   type IncidentStore,
@@ -32,6 +33,14 @@ import {
   type HostRejection,
   PORTFOLIO_HOSTS
 } from "./hosts";
+import {
+  HTTP_LIMITATIONS,
+  type HttpObservation,
+  type HttpTransport,
+  parseHttpTarget,
+  runHttpCheck,
+  type UrlRejection
+} from "./http";
 import { cleanUntrusted, UNTRUSTED_NOTE } from "./untrusted";
 
 /** The global ledger (UsageLedger "global"), shared by all sessions. */
@@ -59,6 +68,7 @@ export interface DiagnosticDeps {
   global: GlobalDiagnosticsLedger;
   session: SessionDiagnosticsLimit;
   dns: { portfolio: DnsTransport; demo: DnsTransport };
+  http: { portfolio: HttpTransport; demo: HttpTransport };
   origin: RequestOrigin;
   /** The id of the user message this turn answers, stored with the evidence. */
   messageId: string | null;
@@ -68,6 +78,7 @@ type ToolResult = Record<string, unknown>;
 
 export type RefusalReason =
   | HostRejection
+  | UrlRejection
   | BudgetRefusal
   | "session_daily_limit"
   | "global_daily_limit"
@@ -82,6 +93,13 @@ const REFUSAL_MESSAGES: Record<RefusalReason, string> = {
     "Not checked: IP addresses are not accepted, only the allowed hostnames.",
   single_label: "Not checked: that is not a fully qualified hostname.",
   not_allowed: `Not checked: this app may only look up ${ALLOWED_NAMES}. Tell the user this name can't be checked here, and suggest how they can check it themselves.`,
+  url_invalid: "Not checked: that is not a valid https URL or hostname.",
+  scheme_not_allowed:
+    "Not checked: only https is allowed, as a hostname or https:// URL.",
+  port_not_allowed: "Not checked: ports can't be specified.",
+  path_not_allowed: `Not checked: only the root path "/" can be checked, with no query string.`,
+  credentials_not_allowed:
+    "Not checked: URLs with user names or passwords are refused.",
   turn_dns_limit:
     "Not checked: the DNS lookup limit for this message was reached. Answer with the evidence you have.",
   turn_http_limit:
@@ -106,6 +124,17 @@ function counterRefusal(admission: CounterAdmission): RefusalReason | null {
     ? "portfolio_daily_limit"
     : "portfolio_hourly_limit";
 }
+
+export const CheckHttpSchema = z.strictObject({
+  url: z
+    .string()
+    .trim()
+    .min(1)
+    .max(300)
+    .describe(
+      'A hostname or https URL with path "/" only, such as https://samboju.com/'
+    )
+});
 
 export const LookupDnsSchema = z.strictObject({
   hostname: z.string().trim().min(1).max(254),
@@ -178,6 +207,94 @@ export function dnsToolResult(
   return result;
 }
 
+function httpStatus(o: HttpObservation): EvidenceStatus {
+  if (o.outcome === "timed_out") return "timed_out";
+  if (
+    o.outcome === "failed" ||
+    o.outcome === "address_refused" ||
+    o.outcome === "limit_reached"
+  )
+    return "failed";
+  return "succeeded";
+}
+
+function httpSummary(o: HttpObservation): string {
+  const status =
+    o.finalStatus === null ? "no response" : `HTTP ${o.finalStatus}`;
+  const redirects =
+    o.hops.length > 1 ? ` after ${o.hops.length - 1} redirect(s)` : "";
+  if (o.outcome === "responded") return `${status}${redirects}`;
+  return `${o.outcome.replace(/_/g, " ")} (${o.error ?? status})`;
+}
+
+/**
+ * The HTTP result the model sees, bounded like DNS results: hop headers are
+ * dropped first (last hop kept longest), then earlier hops.
+ */
+export function httpToolResult(
+  evidenceId: string,
+  observation: HttpObservation,
+  cached: boolean
+): ToolResult {
+  let hops = observation.hops.map((hop) => ({ ...hop }));
+  let hopsOmitted = 0;
+  const build = (): ToolResult => ({
+    evidenceId,
+    status: httpStatus(observation),
+    cached,
+    synthetic: observation.synthetic,
+    measuredAt: new Date(observation.measuredAt).toISOString(),
+    observation: {
+      url: observation.url,
+      method: observation.method,
+      outcome: observation.outcome,
+      finalStatus: observation.finalStatus,
+      hops,
+      hopsOmitted,
+      redirectNotFollowed: observation.redirectNotFollowed,
+      durationMs: observation.durationMs,
+      error: observation.error
+    },
+    limitations: [
+      ...HTTP_LIMITATIONS,
+      ...(observation.synthetic
+        ? ["Synthetic demo data from the demo Worker, not a live observation."]
+        : []),
+      ...(cached
+        ? ["Cached result: measured at measuredAt, not just now."]
+        : [])
+    ],
+    note: UNTRUSTED_NOTE
+  });
+  let result = build();
+  const tooLong = () =>
+    JSON.stringify(result).length > DIAGNOSTIC_LIMITS.toolResultChars;
+  for (let i = 0; tooLong() && i < hops.length; i += 1) {
+    const hop = hops[i];
+    if (hop) hops[i] = { ...hop, headers: {}, addresses: [] };
+    result = build();
+  }
+  while (tooLong() && hops.length > 1) {
+    hops = hops.slice(1);
+    hopsOmitted += 1;
+    result = build();
+  }
+  return result;
+}
+
+function parseCachedHttp(value: string): HttpObservation | null {
+  try {
+    const parsed = JSON.parse(value) as HttpObservation;
+    return typeof parsed?.url === "string" &&
+      typeof parsed.measuredAt === "number" &&
+      Array.isArray(parsed.hops)
+      ? parsed
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Parses a cached observation; anything malformed counts as a cache miss. */
 function parseCached(value: string): DnsObservation | null {
   try {
@@ -196,19 +313,24 @@ export function diagnosticHandlers(deps: DiagnosticDeps) {
   const { store } = deps;
 
   function addEvidence(
+    tool: DiagnosticTool,
     fields: Omit<EvidenceInput, "at" | "origin" | "tool" | "messageId">
   ): string {
     return store.addEvidence({
       at: deps.clock(),
-      tool: "dns",
+      tool,
       origin: deps.origin,
       messageId: deps.messageId,
       ...fields
     });
   }
 
-  function refuse(target: string, reason: RefusalReason): ToolResult {
-    const evidenceId = addEvidence({
+  function refuse(
+    target: string,
+    reason: RefusalReason,
+    tool: DiagnosticTool = "dns"
+  ): ToolResult {
+    const evidenceId = addEvidence(tool, {
       target,
       status: "rejected",
       cached: false,
@@ -222,7 +344,7 @@ export function diagnosticHandlers(deps: DiagnosticDeps) {
       at: deps.clock(),
       author: "agent",
       kind: "diagnostic_rejected",
-      text: `DNS lookup of ${target} not run: ${reason.replace(/_/g, " ")}.`,
+      text: `${tool === "dns" ? "DNS lookup" : "HTTP check"} of ${target} not run: ${reason.replace(/_/g, " ")}.`,
       evidenceId
     });
     return {
@@ -234,7 +356,7 @@ export function diagnosticHandlers(deps: DiagnosticDeps) {
   }
 
   function record(observation: DnsObservation, cached: boolean): ToolResult {
-    const evidenceId = addEvidence({
+    const evidenceId = addEvidence("dns", {
       target: `${observation.hostname} ${observation.type}`,
       status: dnsStatus(observation),
       cached,
@@ -302,7 +424,126 @@ export function diagnosticHandlers(deps: DiagnosticDeps) {
     return record(observation, false);
   }
 
+  function recordHttp(
+    observation: HttpObservation,
+    cached: boolean
+  ): ToolResult {
+    const evidenceId = addEvidence("http", {
+      target: `HEAD ${observation.url}`,
+      status: httpStatus(observation),
+      cached,
+      synthetic: observation.synthetic,
+      measuredAt: observation.measuredAt,
+      durationMs: observation.durationMs,
+      result: JSON.stringify(observation),
+      error: observation.error
+    });
+    const label = cached
+      ? ` (cached result measured at ${new Date(observation.measuredAt).toISOString()})`
+      : "";
+    store.addTimeline({
+      at: deps.clock(),
+      author: "agent",
+      kind: "diagnostic_completed",
+      text: `HTTP check of ${observation.url}: ${httpSummary(observation)}${label}.`,
+      evidenceId
+    });
+    return httpToolResult(evidenceId, observation, cached);
+  }
+
+  async function checkHttp(
+    target: ReturnType<typeof parseHttpTarget>,
+    shown: string
+  ): Promise<ToolResult> {
+    const charged = chargeToolCall(store, deps.clock());
+    if ("error" in charged) return charged.error;
+    if (!target.ok) return refuse(shown, target.reason, "http");
+
+    const now = deps.clock();
+    const cacheKey = `http:${target.host}`;
+    if (target.scope === "portfolio") {
+      const hit = await deps.global.cached(cacheKey, now);
+      const observation = hit ? parseCachedHttp(hit.value) : null;
+      if (observation) {
+        const refusal = deps.budget.startCheck("http");
+        if (refusal) return refuse(target.url, refusal, "http");
+        return recordHttp(observation, true);
+      }
+    }
+
+    const turnRefusal = deps.budget.startCheck("http");
+    if (turnRefusal) return refuse(target.url, turnRefusal, "http");
+    const sessionRefusal = counterRefusal(await deps.session.admit(now));
+    if (sessionRefusal) return refuse(target.url, sessionRefusal, "http");
+    const portfolio = target.scope === "portfolio";
+    if (!portfolio) {
+      const globalRefusal = counterRefusal(await deps.global.admit(false, now));
+      if (globalRefusal) return refuse(target.url, globalRefusal, "http");
+    }
+
+    let started = false;
+    const outcome = await runHttpCheck(
+      target,
+      portfolio ? deps.http.portfolio : deps.http.demo,
+      {
+        // Every request to a portfolio host counts against the global and
+        // portfolio caps, redirect hops included.
+        admitHop: async () => {
+          if (portfolio) {
+            const refusal = counterRefusal(
+              await deps.global.admit(true, deps.clock())
+            );
+            if (refusal) return refusal;
+          }
+          if (!started) {
+            started = true;
+            store.addTimeline({
+              at: deps.clock(),
+              author: "agent",
+              kind: "diagnostic_started",
+              text: `HTTP check of ${target.url} started.`
+            });
+          }
+          return null;
+        },
+        takeSubrequest: () => deps.budget.takeSubrequest()
+      },
+      deps.nowMs
+    );
+    if ("refused" in outcome)
+      return refuse(target.url, outcome.refused as RefusalReason, "http");
+    // Only completed answers are cached; failures are measured again next time.
+    if (
+      portfolio &&
+      (outcome.outcome === "responded" ||
+        outcome.outcome.startsWith("redirect") ||
+        outcome.outcome === "too_many_redirects")
+    )
+      await deps.global.store(cacheKey, JSON.stringify(outcome), now);
+    return recordHttp(outcome, false);
+  }
+
   return {
+    async checkHttpEndpoint(
+      input: z.infer<typeof CheckHttpSchema>
+    ): Promise<ToolResult> {
+      const parsed = CheckHttpSchema.safeParse(input);
+      if (!parsed.success) return { error: "invalid_input" };
+      const target = parseHttpTarget(parsed.data.url);
+      const shown = target.ok
+        ? target.url
+        : cleanUntrusted(parsed.data.url, 300);
+      // Same-turn deduplication, as for DNS (prompt entry 16).
+      const turnKey = `http:${target.ok ? "ok" : "refused"}:${shown}`;
+      return deps.budget.serial(async () => {
+        const earlier = deps.budget.recall(turnKey);
+        if (earlier) return reused(earlier);
+        const result = await checkHttp(target, shown);
+        deps.budget.remember(turnKey, result);
+        return result;
+      });
+    },
+
     async lookupDns(
       input: z.infer<typeof LookupDnsSchema>
     ): Promise<ToolResult> {
@@ -338,7 +579,7 @@ function reused(earlier: ToolResult): ToolResult {
     ...earlier,
     reusedInTurn: true,
     duplicateNote:
-      "Same lookup as earlier in this message: this is that result again, not a new measurement. Do not repeat this lookup."
+      "Same check as earlier in this message: this is that result again, not a new measurement. Do not repeat this check."
   };
 }
 
@@ -346,6 +587,11 @@ export function diagnosticTools(
   handlers: ReturnType<typeof diagnosticHandlers>
 ) {
   return {
+    checkHttpEndpoint: tool({
+      description: `Send one HEAD request to the root path "/" of a host and report the status, redirects and selected headers. Only https://samboju.com/, https://www.samboju.com/ and names under ${DEMO_ZONE} (synthetic demo scenarios) can be checked; other hosts, paths, ports and schemes are refused. Results are stored as evidence with an evidence id. Report only what the result shows, with its evidence id, and never claim it proves a root cause. Names under ${DEMO_ZONE} return synthetic demo data: say so.`,
+      inputSchema: CheckHttpSchema,
+      execute: async (input) => handlers.checkHttpEndpoint(input)
+    }),
     lookupDns: tool({
       description: `Look up DNS records for one hostname through a fixed resolver. Only ${ALLOWED_NAMES} can be looked up; anything else is refused. Results are stored as evidence with an evidence id. Report only what the result shows, with its evidence id, and never claim it proves a root cause on its own. Names under ${DEMO_ZONE} return synthetic demo data: say so.`,
       inputSchema: LookupDnsSchema,
