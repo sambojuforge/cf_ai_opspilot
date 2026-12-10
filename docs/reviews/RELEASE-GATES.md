@@ -27,16 +27,30 @@ Each gate says how it was verified. "Tests" means unit tests with mocked inferen
 
 ## Added by prompt entry 23
 
-| Gate                             | Verified by                                                                                                                                                                     | Result                                                             |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| Four assignment requirements     | [CLOUDFLARE-ASSIGNMENT](../../CLOUDFLARE-ASSIGNMENT.md)                                                                                                                         | Pass                                                               |
-| Required live AI evaluations     | Phase 3 (21 cases, targeted rerun 10 of 10) and `knowledge` (4 of 4, rerun 4 of 4 after the hostname fix), [MODEL-EVALUATION](../MODEL-EVALUATION.md)                           | Pass                                                               |
-| Diagnostic restrictions and SSRF | `hosts.test.ts`, `http.test.ts`, `dns.test.ts`, `diagnostic-tools.test.ts`                                                                                                      | Pass                                                               |
-| Cross-session isolation          | `guard.test.ts` (another session's agent refused), each incident in its own Durable Object, directory check before every agent request                                          | Pass                                                               |
-| Unlisted app                     | `release-config.test.ts`: `noindex` meta tag, `X-Robots-Tag` on static assets (`public/_headers`) and API responses, no sitemap, production hostname absent from the repository | Pass. At deploy: check the header on the live hostname             |
-| No public admin dashboard        | There is no admin route; the mode changes only through the Cloudflare account (ADR-021)                                                                                         | Pass                                                               |
-| Mock and live setup verified     | Mock: clean copy, `npm ci`, `npm run setup`, `npm run dev:mock`, full flow in a browser (2026-12-10). Live: owner's machine with `npx wrangler login` and `npm run dev`         | Mock pass. Live: confirm from a fresh clone on the owner's machine |
-| Public-readiness review          | [PUBLIC-READINESS-REVIEW](PUBLIC-READINESS-REVIEW.md)                                                                                                                           | Open: F1, F5, F6 need owner decisions                              |
+| Gate                             | Verified by                                                                                                                                                                                                | Result                                                 |
+| -------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Four assignment requirements     | [CLOUDFLARE-ASSIGNMENT](../../CLOUDFLARE-ASSIGNMENT.md)                                                                                                                                                    | Pass                                                   |
+| Required live AI evaluations     | Phase 3 (21 cases, targeted rerun 10 of 10) and `knowledge` (4 of 4, rerun 4 of 4 after the hostname fix), [MODEL-EVALUATION](../MODEL-EVALUATION.md)                                                      | Pass                                                   |
+| Diagnostic restrictions and SSRF | `hosts.test.ts`, `http.test.ts`, `dns.test.ts`, `diagnostic-tools.test.ts`                                                                                                                                 | Pass                                                   |
+| Cross-session isolation          | `guard.test.ts` (another session's agent refused), each incident in its own Durable Object, directory check before every agent request                                                                     | Pass                                                   |
+| Unlisted app                     | `release-config.test.ts`: `noindex` meta tag, `X-Robots-Tag` on static assets (`public/_headers`) and API responses, no sitemap, production hostname absent from the repository                            | Pass. At deploy: check the header on the live hostname |
+| No public admin dashboard        | There is no admin route; the mode changes only through the Cloudflare account (ADR-021)                                                                                                                    | Pass                                                   |
+| Mock and live setup verified     | Mock: fresh clone on the owner's machine, `npm ci`, `npm run setup`, `npm run dev:mock`, full flow (2026-12-10). Live: owner's machine with `npx wrangler login` and `npm run dev`, full flow (2026-12-10) | Pass                                                   |
+| Public-readiness review          | [PUBLIC-READINESS-REVIEW](PUBLIC-READINESS-REVIEW.md)                                                                                                                                                      | Open: F1, F5, F6 need owner decisions                  |
+
+## Production build protection (prompt entry 25)
+
+Production is built and deployed only by `.github/workflows/deploy.yml`, from a fresh checkout of `main` in GitHub Actions. Local build output is never deployed.
+
+| Protection                    | How                                                                                                                                                                                              |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| No local build output         | The workflow fails if `dist/` exists in the checkout (`dist/` is also in `.gitignore`) and builds with `npx vite build`                                                                          |
+| No local secret files         | The workflow fails if any `.dev.vars*` or `.env*` file other than `*.example` is in the checkout, before the build; `npm run check:dist` fails the job if one is in the build output             |
+| No secrets in the built files | Gitleaks (checksum-verified binary) scans all of `dist/`, including the static assets served to browsers; the client bundle reads no secrets (only `import.meta.env.DEV`)                        |
+| Each step blocks the deploy   | A failing step stops the job before either `wrangler deploy` step                                                                                                                                |
+| Production `SESSION_SECRET`   | Generated on the owner's machine from 48 random bytes and piped straight into `wrangler secret put`, never displayed or stored; the development secret is a separate random value in `.dev.vars` |
+
+Rehearsed in a clean copy without `.dev.vars` (2026-12-10): build, `check:dist` ("No local secret files in dist/") and Gitleaks on `dist/` (no leaks) pass. On a developer machine, `check:dist` still fails after `npm run setup`, as intended; the check is not relaxed.
 
 ## Local kill-switch run (2026-12-10, mock mode)
 
@@ -54,7 +68,7 @@ Each gate says how it was verified. "Tests" means unit tests with mocked inferen
 ## At deploy (after approval, before announcing the URL)
 
 1. Deploy with `OPSPILOT_MODE` set to `MAINTENANCE`, confirm the 503 answers and `/demo`, then switch to `NORMAL`.
-2. Confirm the Worker has no `workers.dev` or preview URL, only the Custom Domain.
+2. Confirm the Worker has no `workers.dev` or preview URL, only the Custom Domain. The Custom Domain is attached in the dashboard, not in the repository; the configuration declares no routes, so a deploy should leave it attached. Run the deploy workflow a second time and confirm the domain is still attached.
 3. One short chat turn on a demo host, then compare the `model_call` log line with the Workers AI usage graph.
 4. Set `AI_PAUSED` with a tab open and confirm the next message gets the paused reply; set `NORMAL` again.
 5. Owner actions on the zone, if approved: one WAF rate-limiting rule on `/api/*` and `/agents/*`, and Bot Fight Mode (ADR-023).
@@ -63,14 +77,15 @@ Each gate says how it was verified. "Tests" means unit tests with mocked inferen
 
 Filled in with each release candidate.
 
-| Check                                                          | Result                                |
-| -------------------------------------------------------------- | ------------------------------------- |
-| `npm run check` (format, lint, types)                          |                                       |
-| `npm test`                                                     |                                       |
-| `npm run build` and `npm run check:dist` from a clean checkout |                                       |
-| `detect-secrets scan`                                          |                                       |
-| Grep for unpublished domains and local paths                   |                                       |
-| Gitleaks (pre-commit hook and CI)                              | Runs on the owner's machine at commit |
-| Live local check, Scenario G (owner's machine, 2026-12-10)     | See below                             |
+| Check                                                          | Result                                                                                                                                                                                              |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm run check` (format, lint, types)                          | Pass, fresh clone of `b9af541`, 2026-12-10                                                                                                                                                          |
+| `npm test`                                                     | Pass, 399 tests, fresh clone of `b9af541`                                                                                                                                                           |
+| `npm run build` and `npm run check:dist` from a clean checkout | Build pass. `check:dist` fails on a developer machine by design, because `npm run setup` creates `.dev.vars` and the build copies it; the deploy workflow builds in CI, where no `.dev.vars` exists |
+| `detect-secrets scan`                                          | Pass, no findings (working tree, 2026-12-10)                                                                                                                                                        |
+| Grep for unpublished domains and local paths                   | Pass, none found; production hostname absence also enforced by `release-config.test.ts`                                                                                                             |
+| Gitleaks (pre-commit hook and CI)                              | Pass at every commit, last `b9af541`                                                                                                                                                                |
+| Fresh-clone mock run (owner's machine, 2026-12-10)             | Pass: `npm ci`, `npm run setup`, `npm run dev:mock`; mock banner, DNS and HTTP checks, report, runbook naming the incident's target, 0 Neurons                                                      |
+| Live local check, Scenario G (owner's machine, 2026-12-10)     | See below                                                                                                                                                                                           |
 
 **Live local check, 2026-12-10 18:15 UTC (owner's machine, `npm run dev`, Llama 3.3).** In a session that had used its 1,000 daily Neurons, the turn was refused with the reset time and a link to the simulated demo (per-session limit and degradation work live). In a new session: `lookupDns` (EV-1) and `checkHttpEndpoint` (EV-2, HTTP 502) ran, evidence was listed, no mock label; the report's AI narrative stated the 502 without a cause; the runbook was generated. One chat turn plus the report used about 28% of the session's 1,000 Neurons, the runbook about 8% more. Defects found: the chat reply restated the problem without citing EV-1 or EV-2 (model quality, reply not wrong); the runbook draft used `example.com` throughout (fixed: hostname check in the document guard, ADR-022 update).

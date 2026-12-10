@@ -110,6 +110,10 @@ Claude listed the owner's steps: commit the release-prep files, run the single e
 
 **12:29 PM.** Terminal output only, omitted: commit `a67c623`, the push and the `knowledge` rerun (4 of 4; results in MODEL-EVALUATION.md).
 
+**12:34 PM.** Terminal output and screenshots only, omitted: commit `b9af541`, the push, and the fresh-clone mock check (399 tests; mock flow working).
+
+**12:40 PM.** The production deployment approval is prompt entry 25 (its own file).
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.
