@@ -186,6 +186,14 @@ Claude listed the owner's steps: commit the release-prep files, run the single e
 
 **3:08 PM.** Prompt entry 31 (its own file).
 
+**3:54 to 3:58 PM.** Terminal output only, omitted: pull request 6 merged; the public export validated, the new repository created and its two branches pushed.
+
+**4:01 PM.**
+
+> I am about to run the above commands, so the new repository does not contain any url's on where domain is hosted or any sensitive information, right?
+
+**4:04 PM.** Terminal output only, omitted: verification of the new repository (results in PUBLIC-READINESS-REVIEW.md).
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

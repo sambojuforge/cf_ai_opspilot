@@ -2,7 +2,7 @@
 
 How OpsPilot AI is put together as of Phase 3. Decisions and their reasons are in [DESIGN-DECISIONS.md](DESIGN-DECISIONS.md); limits and their costs in [COSTS.md](COSTS.md); diagnostics in detail in [DIAGNOSTICS.md](DIAGNOSTICS.md); threats in [THREAT-MODEL.md](THREAT-MODEL.md).
 
-Everything here runs locally on the developer's machine during development (127.0.0.1 only). Nothing is deployed until Phase 6, and only after approval.
+During development everything runs locally on the developer's machine (127.0.0.1 only). Production runs the same Workers and Durable Objects on Cloudflare since 2026-12-10, deployed from the private repository behind a Custom Domain whose hostname is not published.
 
 ## Components
 
@@ -72,4 +72,4 @@ User input, model output and network results are all untrusted. The model can ca
 
 ## Not built yet
 
-Runbook editing and a review mark (after submission); structured logging and further hardening (Phase 5); production release (Phase 6). The demo-target Worker is local only; how it would run in production is decided before release.
+Runbook editing and a review mark, structured logging and further hardening come after submission. In production the demo-target Worker is deployed without a public URL and reached only through the service binding.
