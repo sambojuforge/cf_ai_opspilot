@@ -15,16 +15,11 @@ export const EVAL_HEADROOM_NEURONS = 1_000;
 /** Below this the run would be cut short, so it is refused instead. */
 export const EVAL_MIN_NEURONS = 3_000;
 
-export const EVAL_MODELS = {
-  "llama-3.3": "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
-  "llama-4-scout": "@cf/meta/llama-4-scout-17b-16e-instruct"
-} as const;
-
-export type EvalModelKey = keyof typeof EVAL_MODELS;
-
-export function isEvalModelKey(value: string): value is EvalModelKey {
-  return Object.hasOwn(EVAL_MODELS, value);
-}
+/** Models the evaluation can run: the app's own registry (src/models.ts). */
+export {
+  isModelKey as isEvalModelKey,
+  MODELS as EVAL_MODELS
+} from "../src/models";
 
 /**
  * The run's budget, from the Neurons the dashboard shows as already used

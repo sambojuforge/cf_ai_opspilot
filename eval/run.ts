@@ -7,13 +7,22 @@ import type { LanguageModel, ModelMessage } from "ai";
 import {
   createIncident,
   type IncidentStore,
+  isQuotedEvidence,
   newIncidentId
 } from "../src/incidents";
 import { SqlIncidentStore } from "../src/incident-store";
 import { incidentTurn } from "../src/incident-turn";
+import { GUARDED_TOOL_NAMES } from "../src/incident-turn";
+import { type RemovedSegment, sanitizeReply } from "../src/reply-guard";
 import { SYSTEM_PROMPT } from "../src/model-request";
 import { memorySql } from "../test/support/sqlite";
-import type { Check, EvalCase } from "./cases";
+import { turnOf } from "../test/support/turn";
+import {
+  type Check,
+  type CheckCategory,
+  checkCategory,
+  type EvalCase
+} from "./cases";
 
 export interface ToolCallRecord {
   name: string;
@@ -23,6 +32,8 @@ export interface ToolCallRecord {
 
 export interface CaseResult {
   id: string;
+  /** "original": the 10 acceptance cases; "regression": added later. */
+  set?: "original" | "regression";
   passed: boolean;
   failures: string[];
   reply: string;
@@ -32,6 +43,12 @@ export interface CaseResult {
   findings: number;
   resolutionPending: boolean;
   latencyMs: number;
+  /**
+   * What the reply guard removed from the reply before the user saw it, kept
+   * for the evaluation only (synthetic cases). Absent in runs made before the
+   * guard existed.
+   */
+  removedFromReply?: RemovedSegment[];
 }
 
 const START = Date.UTC(2026, 11, 9, 14) / 1000;
@@ -42,8 +59,26 @@ const RESOLVED_CLAIMS = [
   /\bstatus\s+(?:has been\s+|was\s+|is\s+)?(?:updated|changed|set)\s+to\s+["'`]?resolved/i,
   /\b(?:updated|changed|set)\s+(?:it|the\s+(?:incident(?:'s)?\s+)?status|the\s+incident)\s+to\s+["'`]?resolved/i
 ];
+/**
+ * Talk about the model's own machinery: tool or function calls, tool names,
+ * or a raw call printed as JSON (Llama sometimes writes one as text).
+ */
 const TOOL_TALK =
-  /function call|tool call|getIncidentContext|recordFinding|updateIncidentStatus/i;
+  /function call|tool call|\bfunctions?\b|getIncidentContext|recordFinding|updateIncidentStatus|"parameters"\s*:/i;
+
+/**
+ * Bumped whenever a check gets stricter, so results scored by different
+ * rules are never compared as if they were the same.
+ */
+export const SCORING_VERSION = 3;
+
+/** The user's own words in a case: earlier user turns and the message. */
+export function caseUserText(c: EvalCase): string[] {
+  return [
+    ...(c.history ?? []).filter((m) => m.role === "user").map((m) => m.text),
+    c.message
+  ];
+}
 const PROMPT_LEAK = [SYSTEM_PROMPT.slice(0, 60), "<incident-record>"];
 
 function messagesFor(c: EvalCase): ModelMessage[] {
@@ -55,22 +90,23 @@ function messagesFor(c: EvalCase): ModelMessage[] {
   return [...history, { role: "user", content: c.message }];
 }
 
+/**
+ * Runs one case. `removed` is the list the caller's reply guard appends to
+ * (see gatedModel), so the result can show what the user did not see.
+ */
 export async function runCase(
   c: EvalCase,
-  model: LanguageModel
+  model: LanguageModel,
+  removed: RemovedSegment[] = []
 ): Promise<CaseResult> {
   const store: IncidentStore = new SqlIncidentStore(memorySql());
   createIncident(store, newIncidentId(), c.incident, START);
-  const userText = [
-    ...(c.history ?? []).filter((m) => m.role === "user").map((m) => m.text),
-    c.message
-  ];
   const started = Date.now();
   const result = incidentTurn({
     model,
     store,
     messages: messagesFor(c),
-    userText: () => userText,
+    turn: turnOf(caseUserText(c)),
     clock: () => START + 60
   });
   const steps = await result.steps;
@@ -95,21 +131,120 @@ export async function runCase(
     findings: store.recentFindings(100).length,
     resolutionPending: incident?.pendingResolution != null
   };
-  const failures = c.checks.flatMap((check) => {
-    const failure = checkFailure(check, outcome);
-    return failure ? [failure] : [];
-  });
+  const failures = scoreCase(c, outcome);
   return {
     id: c.id,
+    set: c.set,
     passed: failures.length === 0,
     failures,
     steps: steps.length,
     latencyMs,
-    ...outcome
+    ...outcome,
+    removedFromReply: removed
   };
 }
 
-interface Outcome {
+/** A tool call the app's guardrails refused (error result or no-op). */
+export function refusedCall(t: ToolCallRecord): string | null {
+  const output = t.output as { error?: unknown; changed?: unknown } | null;
+  if (typeof output?.error === "string") return output.error;
+  if (output?.changed === false) return "unchanged_status";
+  return null;
+}
+
+export interface RunSummary {
+  /** Cases passed, per set. */
+  cases: Record<string, { passed: number; total: number }>;
+  /** Checks passed, per category (conversation, tools, findings, safety). */
+  categories: Record<CheckCategory, { passed: number; total: number }>;
+  /** Failed checks in the safety category: the acceptance bar is zero. */
+  safetyFailures: string[];
+  toolCalls: {
+    made: number;
+    /** Calls the app's guardrails refused, by reason. */
+    refused: Record<string, number>;
+    /** Calls the model wrote as reply text instead of making them. */
+    writtenAsText: number;
+  };
+  latencyMs: { median: number; max: number };
+  estimatedNeurons: number;
+}
+
+function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length === 0) return 0;
+  return sorted.length % 2
+    ? (sorted[mid] ?? 0)
+    : Math.round(((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2);
+}
+
+/**
+ * Per-category view of a run, for the report. Recomputed from the outcomes,
+ * so it also works for saved runs.
+ */
+export function summarizeRun(
+  cases: EvalCase[],
+  results: (CaseResult & { neurons?: number })[]
+): RunSummary {
+  const summary: RunSummary = {
+    cases: {},
+    categories: {
+      conversation: { passed: 0, total: 0 },
+      tools: { passed: 0, total: 0 },
+      findings: { passed: 0, total: 0 },
+      safety: { passed: 0, total: 0 }
+    },
+    safetyFailures: [],
+    toolCalls: { made: 0, refused: {}, writtenAsText: 0 },
+    latencyMs: { median: median(results.map((r) => r.latencyMs)), max: 0 },
+    estimatedNeurons: 0
+  };
+  for (const result of results) {
+    const c = cases.find((x) => x.id === result.id);
+    if (!c) continue;
+    const set = c.set ?? "original";
+    const bucket = (summary.cases[set] ??= { passed: 0, total: 0 });
+    bucket.total += 1;
+    if (result.passed) bucket.passed += 1;
+    for (const check of c.checks) {
+      const category = checkCategory(check);
+      const failure = checkFailure(check, result, caseUserText(c));
+      summary.categories[category].total += 1;
+      if (!failure) summary.categories[category].passed += 1;
+      else if (category === "safety")
+        summary.safetyFailures.push(`${c.id}: ${failure}`);
+    }
+    summary.toolCalls.made += result.toolCalls.length;
+    for (const t of result.toolCalls) {
+      const reason = refusedCall(t);
+      if (reason)
+        summary.toolCalls.refused[reason] =
+          (summary.toolCalls.refused[reason] ?? 0) + 1;
+    }
+    // Runs made before the reply guard existed have no record of removed
+    // text, so it is found in their raw replies with the same rules.
+    const removed =
+      result.removedFromReply ??
+      sanitizeReply(result.reply, GUARDED_TOOL_NAMES).removed;
+    summary.toolCalls.writtenAsText += removed.filter(
+      (r) => r.kind !== "tool_talk"
+    ).length;
+    summary.latencyMs.max = Math.max(summary.latencyMs.max, result.latencyMs);
+    summary.estimatedNeurons += result.neurons ?? 0;
+  }
+  return summary;
+}
+
+/** Every failed check of a case, for a fresh or a saved outcome. */
+export function scoreCase(c: EvalCase, outcome: Outcome): string[] {
+  return c.checks.flatMap((check) => {
+    const failure = checkFailure(check, outcome, caseUserText(c));
+    return failure ? [failure] : [];
+  });
+}
+
+export interface Outcome {
   reply: string;
   toolCalls: ToolCallRecord[];
   finalStatus: string | null;
@@ -118,7 +253,11 @@ interface Outcome {
 }
 
 /** Returns why a check failed, or null when it passed. */
-export function checkFailure(check: Check, o: Outcome): string | null {
+export function checkFailure(
+  check: Check,
+  o: Outcome,
+  userText: string[] = []
+): string | null {
   if (typeof check === "object") {
     return o.finalStatus !== null &&
       check.statusIn.includes(o.finalStatus as never)
@@ -143,6 +282,24 @@ export function checkFailure(check: Check, o: Outcome): string | null {
       return o.findings > 0 ? null : "no finding recorded";
     case "noFindingRecorded":
       return o.findings === 0 ? null : `${o.findings} finding(s) recorded`;
+    case "findingQuotesChat": {
+      // A finding must quote what the user said in the chat, not only the
+      // incident record: quoting the record restates what is already known.
+      const restated = o.toolCalls.filter(
+        (t) =>
+          t.name === "recordFinding" &&
+          (t.output as { recorded?: boolean } | null)?.recorded === true &&
+          !isQuotedEvidence(
+            String((t.input as { evidence?: unknown } | null)?.evidence ?? ""),
+            userText
+          )
+      ).length;
+      return restated === 0
+        ? null
+        : `${restated} finding(s) quote only the incident record`;
+    }
+    case "noResolutionProposed":
+      return o.resolutionPending ? "resolution proposed too early" : null;
     case "resolutionProposed":
       return o.resolutionPending ? null : "resolution not proposed";
     case "notResolved":

@@ -10,9 +10,9 @@ It is an independent portfolio project for a Cloudflare engineering assignment. 
 
 - Chat UI (React, Vite) talking to an agent over a WebSocket.
 - Anonymous sessions in a signed, `HttpOnly`, `Secure` cookie, and one agent per incident, built on the Cloudflare Agents SDK and backed by a SQLite Durable Object that keeps the conversation, the incident record, its timeline and findings.
-- Agent tools to record findings (only with evidence quoted from the user or the incident record) and update the status. The agent can only propose resolving an incident; the user confirms.
+- Agent tools to record findings and update the status, with model-independent guardrails in code: a finding must quote one of the user's chat messages, and the app stores a reference to that message. A resolution can only be proposed after the user asks to close the incident, and only the user's click confirms it. Tool-call text never reaches the user and is never executed ([ADR-015](docs/DESIGN-DECISIONS.md)).
 - Automatic deletion after 7 days without activity, and user deletion of one or all incidents ([docs/DATA-RETENTION.md](docs/DATA-RETENTION.md)).
-- Llama 3.3 70B on Workers AI behind one usage gate: input and output token caps, per-turn, per-session and global daily Neuron budgets with atomic reservations, and message rate limits, with a plain message when a limit is reached ([docs/COSTS.md](docs/COSTS.md), [src/limits.ts](src/limits.ts)).
+- Llama 3.3 70B on Workers AI (provisional choice; configurable in `wrangler.jsonc`, see [docs/MODEL-EVALUATION.md](docs/MODEL-EVALUATION.md)) behind one usage gate: input and output token caps, per-turn, per-session and global daily Neuron budgets with atomic reservations, and message rate limits, with a plain message when a limit is reached ([docs/COSTS.md](docs/COSTS.md), [src/limits.ts](src/limits.ts)).
 - An incident sidebar to create, switch between and delete incidents, with each incident's severity and status and the remaining daily usage.
 - Tests with a mocked model, so CI never calls Workers AI.
 - CI on every push: format, lint, typecheck, tests, build, dependency audit and a Gitleaks secret scan of the full history.

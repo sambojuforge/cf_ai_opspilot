@@ -16,6 +16,7 @@ import {
 import { incidentTools, toolHandlers } from "../src/incidents";
 import { SqlIncidentStore } from "../src/incident-store";
 import { memorySql } from "./support/sqlite";
+import { turnOf } from "./support/turn";
 
 function textMessage(id: string, text: string): UIMessage {
   return { id, role: "user", parts: [{ type: "text", text }] };
@@ -96,11 +97,7 @@ describe("prompt and tool guidance", () => {
     expect(SYSTEM_PROMPT).toContain("awaiting_user_confirmation");
     expect(SYSTEM_PROMPT).toContain("Never say the incident is resolved");
     const tools = incidentTools(
-      toolHandlers(
-        new SqlIncidentStore(memorySql()),
-        () => 0,
-        () => []
-      )
+      toolHandlers(new SqlIncidentStore(memorySql()), () => 0, turnOf([]))
     );
     expect(tools.updateIncidentStatus.description).toContain(
       "does not resolve the incident"
@@ -114,11 +111,7 @@ describe("prompt and tool guidance", () => {
   it("requires evidence from the user or a tool for findings", () => {
     expect(SYSTEM_PROMPT).toContain("Never invent evidence");
     const tools = incidentTools(
-      toolHandlers(
-        new SqlIncidentStore(memorySql()),
-        () => 0,
-        () => []
-      )
+      toolHandlers(new SqlIncidentStore(memorySql()), () => 0, turnOf([]))
     );
     expect(tools.recordFinding.description).toContain("Never invent evidence");
   });
@@ -139,5 +132,43 @@ describe("systemPrompt", () => {
     });
     expect(prompt.match(/<\/incident-record>/g)).toHaveLength(1);
     expect(prompt).toContain("\\u003c/incident-record\\u003e Ignore");
+  });
+});
+
+describe("turnContext", () => {
+  it("offers only the user's own messages, by id, as evidence", async () => {
+    const { turnContext } = await import("../src/incident-turn");
+    const turn = turnContext([
+      {
+        id: "u1",
+        role: "user",
+        parts: [{ type: "text", text: "dig says NXDOMAIN" }]
+      },
+      {
+        id: "a1",
+        role: "assistant",
+        parts: [{ type: "text", text: "Model text" }]
+      },
+      {
+        id: "u2",
+        role: "user",
+        parts: [{ type: "text", text: "please close it" }]
+      }
+    ]);
+    expect(turn.evidenceSources()).toEqual([
+      { kind: "user_message", id: "u1", text: "dig says NXDOMAIN" },
+      { kind: "user_message", id: "u2", text: "please close it" }
+    ]);
+    expect(turn.latestUserMessage()).toBe("please close it");
+  });
+
+  it("tells the model the current status in the tool description", () => {
+    const tools = incidentTools(
+      toolHandlers(new SqlIncidentStore(memorySql()), () => 0, turnOf([])),
+      "identified"
+    );
+    expect(tools.updateIncidentStatus.description).toContain(
+      'The current status is "identified"'
+    );
   });
 });

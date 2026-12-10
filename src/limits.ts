@@ -6,9 +6,6 @@
  * time as the Workers AI daily allowance.
  */
 
-/** Workers AI model. Llama 3.3 70B supports function calling (beta). */
-export const MODEL_ID = "@cf/meta/llama-3.3-70b-instruct-fp8-fast";
-
 /** Most tokens the model may generate in one turn. */
 export const MAX_OUTPUT_TOKENS = 512;
 
@@ -68,13 +65,6 @@ export const MAX_INPUT_TOKENS = 6_000;
  * the estimate after each call.
  */
 export const CHARS_PER_TOKEN_ESTIMATE = 3;
-
-/**
- * Workers AI Neurons per million tokens for MODEL_ID, from the official
- * pricing page (checked 2026-12-09; see docs/COSTS.md).
- */
-export const NEURONS_PER_MILLION_INPUT_TOKENS = 26_668;
-export const NEURONS_PER_MILLION_OUTPUT_TOKENS = 204_805;
 
 /** Neurons the whole app may use per UTC day (the free allowance is 10,000). */
 export const GLOBAL_DAILY_NEURONS = 7_000;

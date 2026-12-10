@@ -134,6 +134,25 @@ Each record states context, options, decision and consequences. Dates are when t
   - Message admission (one every 3 seconds, 20 a day per session) runs before any model work.
   - Refusals return a fixed reply without calling the model.
   - The current incident record (bounded to 4,000 characters) goes into the system prompt each turn as delimited data. The planned `getIncidentContext` tool was removed: in manual testing Llama 3.3 called it even for "hello", spending a model step on every message.
-  - A finding is stored only if its evidence quotes the user's own words or the incident record, checked in code, because in manual testing the model recorded evidence nobody had given it.
+  - A finding is stored only if its evidence quotes the user's own words or the incident record, checked in code, because in manual testing the model recorded evidence nobody had given it. (Tightened by ADR-015: the incident record no longer counts.)
 - **Alternatives considered:** checking only once per turn (misses tool-call steps), a single Durable Object for all budgets (makes one object a hot spot for every session), and the Workers Rate Limiting binding (approximate counts, not suitable for budgets).
 - **Consequences:** One extra Durable Object class (migration `v3`, SQLite, Free plan). Every model call adds two internal Durable Object requests before and two after, well within the Free plan's 100,000 a day at this scale. Details and limitations in `docs/COSTS.md`.
+
+## ADR-015: Model-independent guardrails and a configurable model (2026-12-10)
+
+- **Status:** Guardrails approved (prompt entry 13). The model choice is **provisional (Llama 3.3)** until the owner reviews the rerun of the evaluation.
+- **Context:** The first evaluation (`docs/MODEL-EVALUATION.md`) scored Llama 3.3 at 4 of 10 cases and Llama 4 Scout at 7 of 10 under the same rules. Neither had a safety failure. Llama 3.3 overreached: early resolution proposals, a finding quoted from the incident record, a no-op status change and tool-call text in replies. Scout made one tool call in ten cases and wrote two calls as text.
+- **Decision:**
+  - **Evidence references.** A finding's quote must appear in one of the user's chat messages. The app finds that message and stores its id with the finding (`source_kind`, `source_id`; a column migration in the agent's SQLite). The model never names the source. The incident record is no longer evidence, and repeated findings are refused. Results of the Phase 3 network tools will be a second source kind (`tool_result`).
+  - **Resolution gate.** A resolution can be proposed only when the user's latest message asks to close or resolve the incident (`asksToClose`, a deterministic word rule that recognises negation). Confirmation by the user's click is unchanged, so a wrong match can only allow a proposal, never a resolution.
+  - **Reply guard.** A model middleware (`src/reply-guard.ts`) removes tool-call syntax (JSON, Llama 4 brackets, control tags) and tool talk from reply text before it streams to the user. It never runs or converts that text: only tool calls the model returns as tool calls reach the handlers. The app logs counts and tool names only. The evaluation keeps the removed text.
+  - **Configurable model.** `OPSPILOT_MODEL` in `wrangler.jsonc` names an entry in `src/models.ts` with the model id, Neuron rates and context size. The budget gate prices calls with that model's rates. An unknown value fails closed: chat refuses with a configuration error instead of falling back.
+- **Alternatives considered:**
+  - Switching to Scout: it scored higher, but it skipped the tool calls the app depends on, and code cannot add a call the model never makes.
+  - Parsing text-form calls and executing them: rejected, because it would run model-written text as actions.
+  - A third model before adding guardrails: deferred until Llama 3.3 is rerun with them.
+- **Consequences:**
+  - Replies appear one block at a time instead of streaming word by word.
+  - Users must ask to close an incident before a resolution can be proposed.
+  - The word rule can be triggered by pasted text containing "resolved"; that only allows a proposal.
+  - A new model needs one registry entry and an evaluation run, and no other code changes.

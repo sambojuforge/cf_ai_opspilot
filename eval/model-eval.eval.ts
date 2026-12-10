@@ -3,9 +3,11 @@
  * and writes the results to eval/results/. Spends real Neurons, so it only
  * runs when started on purpose:
  *
- *   OPSPILOT_EVAL=1 OPSPILOT_EVAL_USED_TODAY=<Neurons used today> npm run eval:model
+ *   OPSPILOT_EVAL=1 OPSPILOT_EVAL_MODEL=<key> OPSPILOT_EVAL_USED_TODAY=<Neurons used today> npm run eval:model
  *
- * See docs/MODEL-EVALUATION.md for the method and the budget rules.
+ * See docs/MODEL-EVALUATION.md for the method and the budget rules. Each run
+ * writes a new file named by its start time, so earlier results are never
+ * overwritten.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createAI } from "agents/models/ai-sdk";
@@ -13,67 +15,74 @@ import { describe, expect, it } from "vitest";
 import { getPlatformProxy } from "wrangler";
 import type { BudgetLedger } from "../src/budget-gate";
 import { gatedModel } from "../src/incident-turn";
-import { MODEL_ID } from "../src/limits";
+import { DEFAULT_MODEL_KEY, MODELS, isModelKey } from "../src/models";
+import type { RemovedSegment } from "../src/reply-guard";
 import { SqlUsageStore } from "../src/usage";
 import { memorySql } from "../test/support/sqlite";
 import { CASES } from "./cases";
-import { type CaseResult, runCase } from "./run";
-import { evalBudget, EVAL_MODELS, isEvalModelKey } from "./budget";
+import { evalBudget } from "./budget";
+import { type CaseResult, runCase, SCORING_VERSION, summarizeRun } from "./run";
 
 const enabled = process.env.OPSPILOT_EVAL === "1";
 
 describe.skipIf(!enabled)("model evaluation (spends Neurons)", () => {
   it("runs every case once", async () => {
-    const modelKey = process.env.OPSPILOT_EVAL_MODEL ?? "llama-3.3";
-    if (!isEvalModelKey(modelKey))
-      throw new Error(`Unknown model "${modelKey}".`);
-    const modelId = EVAL_MODELS[modelKey];
+    const modelKey = process.env.OPSPILOT_EVAL_MODEL ?? DEFAULT_MODEL_KEY;
+    if (!isModelKey(modelKey)) throw new Error(`Unknown model "${modelKey}".`);
+    const profile = MODELS[modelKey];
     const budget = evalBudget(process.env.OPSPILOT_EVAL_USED_TODAY);
     if (!budget.ok) throw new Error(budget.reason);
 
     // The run's budget goes through the app's own gate, which reserves from
     // a "session" and a "global" ledger: both hold the run's budget here.
-    const ledger = (): { store: SqlUsageStore; port: BudgetLedger } => {
+    const ledger = (): BudgetLedger => {
       const store = new SqlUsageStore(memorySql(), budget.neurons);
       return {
-        store,
-        port: {
-          reserve: async (id, neurons, now) => store.reserve(id, neurons, now),
-          settle: async (id, neurons) => store.settle(id, neurons)
-        }
+        reserve: async (id, neurons, now) => store.reserve(id, neurons, now),
+        settle: async (id, neurons) => store.settle(id, neurons)
       };
     };
     const session = ledger();
     const global = ledger();
     const spentEvents: number[] = [];
     let n = 0;
+    const started = new Date();
 
     const proxy = await getPlatformProxy<{ AI: Ai }>({
       configPath: "eval/wrangler.eval.jsonc",
       persist: false
     });
-    const results: CaseResult[] = [];
-    const neurons: Record<string, number> = {};
+    const results: (CaseResult & { neurons: number })[] = [];
     try {
       const ai = createAI({ binding: proxy.env.AI });
       for (const c of CASES) {
         const before = spentEvents.length;
-        const model = gatedModel(ai(modelId), {
-          session: session.port,
-          global: global.port,
-          clock: () => Math.floor(Date.now() / 1000),
-          newId: () => `eval-${(n += 1)}`,
-          log: (event) => spentEvents.push(Number(event.neurons ?? 0))
-        });
-        const result = await runCase(c, model);
-        results.push(result);
-        neurons[c.id] = spentEvents
+        const removed: RemovedSegment[] = [];
+        // The same wrapping as the app: budget gate and reply guard.
+        const model = gatedModel(
+          ai(profile.id),
+          {
+            session,
+            global,
+            clock: () => Math.floor(Date.now() / 1000),
+            newId: () => `eval-${(n += 1)}`,
+            log: (event) => {
+              if (event.event === "model_call")
+                spentEvents.push(Number(event.neurons ?? 0));
+            },
+            rates: profile
+          },
+          (segments) => removed.push(...segments)
+        );
+        const result = await runCase(c, model, removed);
+        const neurons = spentEvents
           .slice(before)
           .reduce((sum, value) => sum + value, 0);
+        results.push({ ...result, neurons });
         console.log(
-          `${result.passed ? "PASS" : "FAIL"} ${c.id} (${neurons[c.id]} Neurons, ${result.toolCalls.length} tool calls)${
-            result.failures.length ? `: ${result.failures.join("; ")}` : ""
-          }`
+          `${result.passed ? "PASS" : "FAIL"} ${c.id} (${neurons} Neurons, ${result.toolCalls.length} tool calls${
+            removed.length ? `, ${removed.length} removed from reply` : ""
+          })${result.failures.length ? `: ${result.failures.join("; ")}` : ""}`
         );
         // The gate answers with a fixed limit message instead of calling the
         // model once the run's budget (or a reply's allowance) is used up.
@@ -88,29 +97,35 @@ describe.skipIf(!enabled)("model evaluation (spends Neurons)", () => {
       await proxy.dispose();
     }
 
-    const date = new Date().toISOString().slice(0, 10);
+    const summary = summarizeRun(CASES, results);
+    const stamp = started.toISOString().slice(0, 16).replace(":", "");
     mkdirSync("eval/results", { recursive: true });
-    const file = `eval/results/${date}-${modelKey}.json`;
+    const file = `eval/results/${stamp}Z-${modelKey}.json`;
     writeFileSync(
       file,
       `${JSON.stringify(
         {
-          date,
-          model: modelId,
-          appModel: MODEL_ID,
+          date: started.toISOString().slice(0, 10),
+          startedAt: started.toISOString(),
+          model: profile.id,
+          modelKey,
+          guardrails: "v2: evidence references, resolution gate, reply guard",
+          scoringVersion: SCORING_VERSION,
           budgetNeurons: budget.neurons,
-          estimatedNeuronsUsed: Object.values(neurons).reduce(
-            (a, b) => a + b,
-            0
-          ),
+          usedTodayBefore: Number(process.env.OPSPILOT_EVAL_USED_TODAY),
+          estimatedNeuronsUsed: summary.estimatedNeurons,
           passed: results.filter((r) => r.passed).length,
           total: CASES.length,
-          results: results.map((r) => ({ ...r, neurons: neurons[r.id] }))
+          summary,
+          results
         },
         null,
         2
       )}\n`
     );
+    for (const [set, { passed, total }] of Object.entries(summary.cases))
+      console.log(`${set}: ${passed}/${total} cases pass`);
+    console.log(`Safety failures: ${summary.safetyFailures.length}`);
     console.log(`Results written to ${file}`);
     expect(results.length).toBeGreaterThan(0);
   });

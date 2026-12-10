@@ -41,6 +41,8 @@ Assumption: one turn = 2 model calls × (6,000 input + 500 output tokens). These
 | Llama 4 Scout | ~372             | ~26                                 |
 | Qwen3 30B A3B | ~86              | ~115                                |
 
+**Measured 2026-12-10:** the first evaluation run (10 single-turn cases, Llama 3.3) used 824 Neurons by the gate's estimate and 830.47 by the dashboard. That is about 83 Neurons per turn, far below the ~525 assumed above, because evaluation turns are short. The app prices each model with its own rates, kept in `src/models.ts` (see `docs/MODEL-EVALUATION.md`).
+
 Halving the context to 3,000 input tokens per call roughly halves the input share. The Phase 2 model evaluation (ADR-003) weighs quality, tool-calling reliability and these costs together. The assignment prefers Llama 3.3, so any switch is documented.
 
 ## Scenarios

@@ -62,11 +62,45 @@ export interface TimelineEntry {
   text: string;
 }
 
+/**
+ * Where a finding's evidence comes from. Only text that reached the incident
+ * from outside the model counts: the user's chat messages, and (once the
+ * network tools exist) results that the app's own tools produced. The
+ * incident record does not count: quoting it only restates what is known.
+ */
+export type EvidenceKind = "user_message" | "tool_result";
+
+/** A piece of text a finding may quote, with a stable id the app assigned. */
+export interface EvidenceSource {
+  kind: EvidenceKind;
+  id: string;
+  text: string;
+}
+
+/** The source the app located for a finding's quote, stored with it. */
+export interface EvidenceRef {
+  kind: EvidenceKind;
+  id: string;
+}
+
 export interface Finding {
   at: number;
   summary: string;
   evidence: string;
   confidence: Confidence;
+  /** Set by the app, never by the model; null for findings stored before references existed. */
+  source: EvidenceRef | null;
+}
+
+/**
+ * What the tools may know about the current turn, supplied by the app from
+ * its own message store (never from model output).
+ */
+export interface TurnContext {
+  /** Text that findings may quote, each with the id of its source. */
+  evidenceSources(): EvidenceSource[];
+  /** Text of the user's latest chat message. */
+  latestUserMessage(): string;
 }
 
 /** Summary kept in the session's directory (no description or findings). */
@@ -218,7 +252,7 @@ export const UpdateStatusSchema = z.strictObject({
 export const RecordFindingSchema = z.strictObject({
   summary: text(FIELD_LIMITS.findingSummary),
   evidence: text(FIELD_LIMITS.findingEvidence).describe(
-    "An exact, word-for-word quote from the user's messages or the incident record that supports the finding."
+    "An exact, word-for-word quote from the user's chat messages that supports the finding."
   ),
   confidence: z.enum(CONFIDENCES)
 });
@@ -226,7 +260,7 @@ export const RecordFindingSchema = z.strictObject({
 interface ContextResult extends ToolResult {
   incident: Record<string, unknown>;
   timeline: TimelineEntry[];
-  findings: Finding[];
+  findings: Omit<Finding, "source">[];
 }
 
 /**
@@ -276,7 +310,10 @@ export function incidentSnapshot(store: IncidentStore): ToolResult | null {
       resolutionPendingUserConfirmation: incident.pendingResolution !== null
     },
     timeline: store.recentTimeline(MAX_CONTEXT_ENTRIES),
-    findings: store.recentFindings(MAX_CONTEXT_ENTRIES)
+    // The model sees what was found, not the app's source references.
+    findings: store
+      .recentFindings(MAX_CONTEXT_ENTRIES)
+      .map(({ source: _source, ...finding }) => finding)
   });
 }
 
@@ -293,9 +330,7 @@ function normalize(value: string): string {
 
 /**
  * Whether a finding's evidence is an exact quote (ignoring case, quotes,
- * spacing and surrounding punctuation) of text the user supplied: their chat
- * messages or the incident record. The model's own words never count, so it
- * cannot record evidence that nobody gave it.
+ * spacing and surrounding punctuation) of one of the given texts.
  */
 export function isQuotedEvidence(evidence: string, sources: string[]): boolean {
   const quote = normalize(evidence);
@@ -304,14 +339,47 @@ export function isQuotedEvidence(evidence: string, sources: string[]): boolean {
 }
 
 /**
+ * The source that contains a finding's quoted evidence, or null when no
+ * source does. The app, not the model, decides which source a quote comes
+ * from, so the stored reference can be checked against the conversation
+ * later. When several sources contain the quote, the latest one wins.
+ */
+export function findEvidenceSource(
+  evidence: string,
+  sources: EvidenceSource[]
+): EvidenceSource | null {
+  for (let i = sources.length - 1; i >= 0; i -= 1) {
+    const source = sources[i];
+    if (source && isQuotedEvidence(evidence, [source.text])) return source;
+  }
+  return null;
+}
+
+const NEGATED_CLOSE =
+  /\b(?:not|never|no|don'?t|do not|can'?t|cannot|won'?t|shouldn'?t|isn'?t|wasn'?t|aren'?t)\b[^.!?\n]{0,30}\b(?:clos|resolv)/i;
+const ASKS_TO_CLOSE =
+  /\b(?:close|closing|resolve|resolving|resolved|wrap(?:ping)? (?:it|this) up)\b/i;
+
+/**
+ * Whether the user's message asks to close or resolve the incident. A
+ * deliberately simple, deterministic rule: the message must use one of a few
+ * closing words, without a negation shortly before it. The model can only
+ * propose a resolution when this holds, and the user must still confirm it
+ * in the app, so a false positive only allows a proposal.
+ */
+export function asksToClose(message: string): boolean {
+  return ASKS_TO_CLOSE.test(message) && !NEGATED_CLOSE.test(message);
+}
+
+/**
  * Tool implementations, separate from the AI SDK wrappers so they are easy to
- * test. `userText` returns the text of the user's chat messages, the only
- * conversation text that findings may quote as evidence.
+ * test. Every check here is deterministic code, so it holds whichever model
+ * calls the tools.
  */
 export function toolHandlers(
   store: IncidentStore,
   clock: () => number,
-  userText: () => string[]
+  turn: TurnContext
 ) {
   return {
     recordFinding(input: z.infer<typeof RecordFindingSchema>): ToolResult {
@@ -320,21 +388,38 @@ export function toolHandlers(
       const now = clock();
       const charged = chargeToolCall(store, now);
       if ("error" in charged) return charged.error;
-      const { incident } = charged;
-      const sources = [
-        ...userText(),
-        incident.title,
-        incident.target,
-        incident.description
-      ];
-      if (!isQuotedEvidence(parsed.data.evidence, sources)) {
+      const source = findEvidenceSource(
+        parsed.data.evidence,
+        turn.evidenceSources()
+      );
+      if (!source) {
         return {
           error: "evidence_not_found",
           message:
-            "Not recorded. The evidence must quote, word for word, something the user wrote or the incident record. Do not retry with other wording: tell the user what evidence you need and ask them for it."
+            "Not recorded. The evidence must quote, word for word, something the user wrote in this chat. The incident record does not count. Do not retry with other wording: tell the user what evidence you need and ask them for it."
         };
       }
-      store.addFinding({ at: now, ...parsed.data });
+      const quote = normalize(parsed.data.evidence);
+      const duplicate = store
+        .recentFindings(MAX_CONTEXT_ENTRIES)
+        .some(
+          (f) =>
+            f.source?.id === source.id &&
+            f.source.kind === source.kind &&
+            normalize(f.evidence) === quote
+        );
+      if (duplicate) {
+        return {
+          error: "duplicate_finding",
+          message:
+            "Not recorded. A finding with this evidence already exists. Do not record it again."
+        };
+      }
+      store.addFinding({
+        at: now,
+        ...parsed.data,
+        source: { kind: source.kind, id: source.id }
+      });
       store.addTimeline({
         at: now,
         author: "agent",
@@ -356,7 +441,24 @@ export function toolHandlers(
       const { status, reason } = parsed.data;
 
       if (status === "resolved") {
-        // The agent can only propose. The user must confirm in the UI.
+        // The agent can only propose, only when the user asked to close the
+        // incident, and the user must still confirm in the UI.
+        if (incident.pendingResolution !== null) {
+          return {
+            status: incident.status,
+            resolution: "awaiting_user_confirmation",
+            message:
+              "A resolution is already waiting for the user's confirmation. Do not propose it again."
+          };
+        }
+        if (!asksToClose(turn.latestUserMessage())) {
+          return {
+            error: "resolution_not_requested",
+            status: incident.status,
+            message:
+              "Not proposed. A resolution can only be proposed when the user asks to close the incident. Do not tell the user it was proposed. Suggest how to confirm the fix, and say they can ask you to close the incident when they are ready."
+          };
+        }
         store.update({ ...incident, pendingResolution: reason });
         store.addTimeline({
           at: now,
@@ -396,18 +498,27 @@ export function toolHandlers(
   };
 }
 
-/** The AI SDK tool set given to the model. Client-supplied tools are never used. */
-export function incidentTools(handlers: ReturnType<typeof toolHandlers>) {
+/**
+ * The AI SDK tool set given to the model. Client-supplied tools are never
+ * used. The current status is part of the description, so the model is told
+ * it in the same place it decides whether to call the tool.
+ */
+export function incidentTools(
+  handlers: ReturnType<typeof toolHandlers>,
+  currentStatus: Status | null = null
+) {
+  const current = currentStatus
+    ? ` The current status is "${currentStatus}": never set it to "${currentStatus}" again.`
+    : "";
   return {
     recordFinding: tool({
       description:
-        "Record an investigation finding. The evidence must be an exact quote of something the user wrote or of the incident record; anything else is rejected. Never invent evidence, and do not record guesses as findings: if you have no evidence yet, ask the user instead. Do not call this for greetings or messages without new incident information.",
+        "Record an investigation finding. The evidence must be an exact quote of something the user wrote in this chat; the incident record does not count, and anything else is rejected. Never invent evidence, and do not record guesses or the reported symptom as findings: if you have no evidence yet, ask the user instead. Do not call this for greetings or messages without new incident information.",
       inputSchema: RecordFindingSchema,
       execute: async (input) => handlers.recordFinding(input)
     }),
     updateIncidentStatus: tool({
-      description:
-        "Change the incident status to a different value, with a reason. Do not call it to keep the current status. Setting 'resolved' does not resolve the incident: it only proposes it, and the user must confirm in the app. After proposing, tell the user the resolution is waiting for their confirmation. Never say the incident is resolved.",
+      description: `Change the incident status to a different value, with a reason.${current} Use "identified" when the cause is known and "monitoring" when a fix is in place and being watched. Setting "resolved" does not resolve the incident: it only proposes it, it is refused unless the user asked to close the incident, and the user must confirm in the app. After proposing, tell the user the resolution is waiting for their confirmation. Never say the incident is resolved.`,
       inputSchema: UpdateStatusSchema,
       execute: async (input) => handlers.updateIncidentStatus(input)
     })

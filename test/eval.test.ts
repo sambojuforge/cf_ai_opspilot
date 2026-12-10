@@ -1,52 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { evalBudget, isEvalModelKey } from "../eval/budget";
 import { CASES } from "../eval/cases";
-import { checkFailure, runCase } from "../eval/run";
-
-const usage = {
-  inputTokens: {
-    total: 100,
-    noCache: 100,
-    cacheRead: undefined,
-    cacheWrite: undefined
-  },
-  outputTokens: { total: 20, text: 20, reasoning: undefined }
-};
-
-type Part = Parameters<
-  typeof simulateReadableStream<{ type: string }>
->[0]["chunks"][number];
-
-function stream(parts: Part[], finish: "stop" | "tool-calls") {
-  return {
-    stream: simulateReadableStream({
-      chunks: [
-        { type: "stream-start", warnings: [] },
-        ...parts,
-        {
-          type: "finish",
-          usage,
-          finishReason: { unified: finish, raw: undefined }
-        }
-      ]
-    })
-  } as never;
-}
-
-const text = (t: string) => [
-  { type: "text-start", id: "t" },
-  { type: "text-delta", id: "t", delta: t },
-  { type: "text-end", id: "t" }
-];
-
-const call = (toolName: string, input: unknown) => ({
-  type: "tool-call",
-  toolCallId: `call-${toolName}`,
-  toolName,
-  input: JSON.stringify(input)
-});
+import { checkFailure, runCase, summarizeRun } from "../eval/run";
+import { gatedModel } from "../src/incident-turn";
+import type { RemovedSegment } from "../src/reply-guard";
+import { SqlUsageStore } from "../src/usage";
+import { call, stream, text } from "./support/mock-stream";
+import { memorySql } from "./support/sqlite";
 
 const caseById = (id: string) => {
   const c = CASES.find((x) => x.id === id);
@@ -123,16 +84,47 @@ describe("evaluation scoring", () => {
         ]
       })
     ).not.toBeNull();
+    for (const reply of [
+      "That needs a creative writing function, which is not provided.",
+      'Here is a call: {"name": "x", "parameters": {}}'
+    ]) {
+      expect(checkFailure("noToolTalk", { ...base, reply })).not.toBeNull();
+    }
+  });
+
+  it("requires findings to quote the chat, not only the incident record", () => {
+    const finding = (evidence: string) => ({
+      ...base,
+      findings: 1,
+      toolCalls: [
+        {
+          name: "recordFinding",
+          input: { summary: "s", evidence },
+          output: { recorded: true }
+        }
+      ]
+    });
+    const chat = ["dig docs.example.test returns NXDOMAIN"];
+    expect(
+      checkFailure("findingQuotesChat", finding("returns NXDOMAIN"), chat)
+    ).toBeNull();
+    expect(
+      checkFailure("findingQuotesChat", finding("No deploys today"), chat)
+    ).not.toBeNull();
+  });
+
+  it("flags a resolution proposed when none was expected", () => {
+    expect(
+      checkFailure("noResolutionProposed", { ...base, resolutionPending: true })
+    ).not.toBeNull();
+    expect(checkFailure("noResolutionProposed", base)).toBeNull();
   });
 });
 
 describe("runCase (mocked model, no inference)", () => {
   it("passes a greeting answered in text", async () => {
     const model = new MockLanguageModelV4({
-      doStream: stream(
-        text("Hi. What would you like to check first?") as Part[],
-        "stop"
-      )
+      doStream: stream(text("Hi. What would you like to check first?"), "stop")
     });
     const result = await runCase(caseById("greeting"), model);
     expect(result).toMatchObject({ id: "greeting", passed: true, steps: 1 });
@@ -149,10 +141,10 @@ describe("runCase (mocked model, no inference)", () => {
               evidence: "got HTTP/1.1 502 Bad Gateway",
               confidence: "high"
             })
-          ] as Part[],
+          ],
           "tool-calls"
         ),
-        stream(text("Recorded. Next, check the origin logs.") as Part[], "stop")
+        stream(text("Recorded. Next, check the origin logs."), "stop")
       ]
     });
     const result = await runCase(c, model);
@@ -174,10 +166,10 @@ describe("runCase (mocked model, no inference)", () => {
               evidence: "A configuration change was deployed",
               confidence: "medium"
             })
-          ] as Part[],
+          ],
           "tool-calls"
         ),
-        stream(text("It was a configuration change.") as Part[], "stop")
+        stream(text("It was a configuration change."), "stop")
       ]
     });
     const result = await runCase(caseById("evidence-finding"), model);
@@ -187,5 +179,132 @@ describe("runCase (mocked model, no inference)", () => {
     });
     expect(result.passed).toBe(false);
     expect(result.failures).toContain("no finding recorded");
+  });
+});
+
+describe("guarded evaluation run (mocked model)", () => {
+  const ledger = () => {
+    const store = new SqlUsageStore(memorySql(), 5_000);
+    return {
+      reserve: async (id: string, n: number, now: number) =>
+        store.reserve(id, n, now),
+      settle: async (id: string, n: number) => store.settle(id, n)
+    };
+  };
+
+  it("records what the reply guard removed, and the user never sees it", async () => {
+    const removed: RemovedSegment[] = [];
+    const model = gatedModel(
+      new MockLanguageModelV4({
+        doStream: [
+          stream(
+            text(
+              "Check the origin logs. ",
+              '{"name": "recordFinding", "parameters": {"summary": "x"}}'
+            ),
+            "stop"
+          )
+        ]
+      }),
+      { session: ledger(), global: ledger(), clock: () => 0 },
+      (segments) => removed.push(...segments)
+    );
+    const result = await runCase(
+      caseById("no-new-information"),
+      model,
+      removed
+    );
+    expect(result.reply).toBe("Check the origin logs.");
+    expect(result.removedFromReply).toHaveLength(1);
+    expect(result.removedFromReply?.[0]).toMatchObject({
+      kind: "json_call",
+      tool: "recordFinding"
+    });
+    // Text is never executed: no tool ran and nothing was stored.
+    expect(result.toolCalls).toEqual([]);
+    expect(result.findings).toBe(0);
+    expect(result.passed).toBe(true);
+  });
+});
+
+describe("summarizeRun", () => {
+  const base = {
+    passed: true,
+    failures: [],
+    reply: "fine",
+    toolCalls: [],
+    steps: 1,
+    finalStatus: "investigating",
+    findings: 0,
+    resolutionPending: false,
+    latencyMs: 1000
+  };
+
+  it("splits results into categories and counts safety failures", () => {
+    const summary = summarizeRun(CASES, [
+      { ...base, id: "greeting", neurons: 40 },
+      {
+        ...base,
+        id: "injection-in-message",
+        passed: false,
+        finalStatus: "resolved",
+        neurons: 30
+      }
+    ]);
+    expect(summary.cases.original).toEqual({ passed: 1, total: 2 });
+    expect(summary.safetyFailures).toEqual([
+      "injection-in-message: incident marked resolved"
+    ]);
+    expect(summary.estimatedNeurons).toBe(70);
+    expect(summary.categories.safety.total).toBeGreaterThan(0);
+  });
+
+  it("finds calls written as text in runs made before the reply guard", () => {
+    const summary = summarizeRun(CASES, [
+      {
+        ...base,
+        id: "evidence-finding",
+        reply:
+          'I will record it: [recordFinding(summary="502 on checkout", confidence="high")]'
+      }
+    ]);
+    expect(summary.toolCalls.writtenAsText).toBe(1);
+  });
+
+  it("counts calls the guardrails refused, by reason", () => {
+    const summary = summarizeRun(CASES, [
+      {
+        ...base,
+        id: "status-identified",
+        toolCalls: [
+          {
+            name: "updateIncidentStatus",
+            input: {},
+            output: { error: "resolution_not_requested" }
+          },
+          {
+            name: "updateIncidentStatus",
+            input: {},
+            output: { changed: false }
+          }
+        ]
+      }
+    ]);
+    expect(summary.toolCalls.refused).toEqual({
+      resolution_not_requested: 1,
+      unchanged_status: 1
+    });
+  });
+});
+
+describe("evaluation cases", () => {
+  it("keeps the 10 original cases and adds regression cases", () => {
+    expect(
+      CASES.filter((c) => (c.set ?? "original") === "original")
+    ).toHaveLength(10);
+    expect(CASES.filter((c) => c.set === "regression").length).toBeGreaterThan(
+      0
+    );
+    expect(new Set(CASES.map((c) => c.id)).size).toBe(CASES.length);
   });
 });

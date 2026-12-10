@@ -13,6 +13,7 @@ import { RETENTION_SECONDS } from "../src/limits";
 import { expiryCheck, MIN_ALARM_SECONDS } from "../src/retention";
 import { SESSION_IDLE_SECONDS } from "../src/session";
 import { memorySql } from "./support/sqlite";
+import { turnOf } from "./support/turn";
 
 const NOW = 1_800_000_000;
 const ID = "inc-0123456789abcdef";
@@ -147,7 +148,7 @@ describe("manual deletion", () => {
     toolHandlers(
       t.store,
       () => NOW,
-      () => ["checkout returns 502 errors"]
+      turnOf(["checkout returns 502 errors"])
     ).recordFinding({
       summary: "s",
       evidence: "returns 502 errors",
@@ -180,11 +181,7 @@ describe("manual deletion", () => {
     await t.lifecycle.touch();
     expect(t.ports.directory.sync).not.toHaveBeenCalled();
     expect(
-      toolHandlers(
-        t.store,
-        () => NOW,
-        () => []
-      ).updateIncidentStatus({
+      toolHandlers(t.store, () => NOW, turnOf([])).updateIncidentStatus({
         status: "identified",
         reason: "Late tool call"
       })

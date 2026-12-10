@@ -155,6 +155,16 @@ Note: this message described how the owner's local folders are stored and backed
 
 **5:25 PM.** Two screenshots, no text, omitted. They showed two incidents, each with its own chat. The model had recorded the reported symptom as a finding and made a status update that changed nothing. Claude made the header two lines and added a prompt rule that findings must add new information.
 
+**5:35 PM.** Terminal output only, omitted: `npm run format`, `npm test` (103 passed), `npm run check`, the commit of the evaluation harness, a clean Gitleaks scan and the push. It contained a local path. No new instruction.
+
+**7:26 PM.** Terminal output only, omitted for the same reason: the first evaluation run, Llama 3.3 with `OPSPILOT_EVAL_USED_TODAY=0`, 6 of 10 cases passed. The per-case results are in `docs/MODEL-EVALUATION.md`. Claude read the results file, found two gaps in the scoring rules, made them stricter (4 of 10 under scoring version 2) and prepared the Llama 4 Scout run.
+
+**7:32 PM.** Terminal output only, omitted: tests (105 passed) and checks passed. The Scout run refused to start because the placeholder `NNN` had not been replaced with the dashboard figure. The budget guard worked as designed, and nothing was spent.
+
+**7:37 PM.** A screenshot, no text, omitted. It showed the Cloudflare dashboard's Workers AI usage: 830.47 Neurons used today, against the harness's estimate of 824.
+
+**7:38 PM.** Terminal output only, omitted: the Llama 4 Scout run, 7 of 10 cases passed. The per-case results are in `docs/MODEL-EVALUATION.md`. Claude offered a decision card on the model choice. The owner answered in words with prompt entry 13.
+
 ## Validation
 
 - Copied from the stored conversation; reviewed for personal information, credentials and account identifiers.

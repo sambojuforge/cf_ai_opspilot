@@ -4,6 +4,7 @@
  */
 import type {
   Confidence,
+  EvidenceKind,
   Finding,
   Incident,
   IncidentStore,
@@ -42,6 +43,10 @@ export class SqlIncidentStore implements IncidentStore {
       evidence TEXT NOT NULL,
       confidence TEXT NOT NULL
     )`);
+    // Added after the first release of the table: where the evidence came
+    // from (see EvidenceRef). Rows written before this have NULL here.
+    addColumn(sql, "findings", "source_kind TEXT");
+    addColumn(sql, "findings", "source_id TEXT");
   }
 
   get(): Incident | null {
@@ -122,18 +127,20 @@ export class SqlIncidentStore implements IncidentStore {
 
   addFinding(f: Finding): void {
     this.sql.exec(
-      "INSERT INTO findings (at, summary, evidence, confidence) VALUES (?, ?, ?, ?)",
+      "INSERT INTO findings (at, summary, evidence, confidence, source_kind, source_id) VALUES (?, ?, ?, ?, ?, ?)",
       f.at,
       f.summary,
       f.evidence,
-      f.confidence
+      f.confidence,
+      f.source?.kind ?? null,
+      f.source?.id ?? null
     );
   }
 
   recentFindings(limit: number): Finding[] {
     return this.sql
       .exec<Row>(
-        "SELECT at, summary, evidence, confidence FROM findings ORDER BY seq DESC LIMIT ?",
+        "SELECT at, summary, evidence, confidence, source_kind, source_id FROM findings ORDER BY seq DESC LIMIT ?",
         limit
       )
       .toArray()
@@ -142,7 +149,14 @@ export class SqlIncidentStore implements IncidentStore {
         at: Number(r.at),
         summary: String(r.summary),
         evidence: String(r.evidence),
-        confidence: String(r.confidence) as Confidence
+        confidence: String(r.confidence) as Confidence,
+        source:
+          r.source_kind === null || r.source_id === null
+            ? null
+            : {
+                kind: String(r.source_kind) as EvidenceKind,
+                id: String(r.source_id)
+              }
       }));
   }
 
@@ -151,6 +165,19 @@ export class SqlIncidentStore implements IncidentStore {
     this.sql.exec("DELETE FROM incident");
     this.sql.exec("DELETE FROM timeline");
     this.sql.exec("DELETE FROM findings");
+  }
+}
+
+/**
+ * Adds a column to an existing table, once. SQLite has no "ADD COLUMN IF NOT
+ * EXISTS", so a repeat attempt's "duplicate column" error is expected and
+ * ignored; any other error is raised.
+ */
+function addColumn(sql: SqlStorage, table: string, column: string): void {
+  try {
+    sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column}`);
+  } catch (error) {
+    if (!/duplicate column/i.test(String(error))) throw error;
   }
 }
 

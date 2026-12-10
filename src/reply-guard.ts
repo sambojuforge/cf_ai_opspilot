@@ -1,0 +1,254 @@
+/**
+ * Reply guard: keeps the model's own machinery out of what the user reads.
+ *
+ * Models sometimes write a tool call as reply text instead of making it, as
+ * JSON (`{"name": "recordFinding", "parameters": {...}}`) or in Llama 4's
+ * bracket syntax (`[recordFinding(summary="...")]`), or talk about their
+ * "functions". This middleware removes that text from the reply. It never
+ * runs, repairs or converts such text into a tool call: only real tool calls,
+ * returned by the model as tool calls, reach the tool handlers.
+ *
+ * Text is held until each text block ends, then cleaned and sent as one
+ * piece, so a call split across stream chunks is still caught. Replies are
+ * short (MAX_OUTPUT_TOKENS), so the user sees each block slightly later
+ * instead of word by word.
+ */
+import type { LanguageModelMiddleware } from "ai";
+
+type WrapStream = NonNullable<LanguageModelMiddleware["wrapStream"]>;
+type StreamResult = Awaited<ReturnType<WrapStream>>;
+type StreamPart =
+  StreamResult["stream"] extends ReadableStream<infer P> ? P : never;
+
+export type RemovedKind =
+  | "json_call"
+  | "bracket_call"
+  | "call_tag"
+  | "tool_talk";
+
+export interface RemovedSegment {
+  kind: RemovedKind;
+  /** Tool name, when the removed text named one. */
+  tool: string | null;
+  /** The removed text, for the evaluation only; the app never logs it. */
+  text: string;
+}
+
+export interface SanitizedReply {
+  text: string;
+  removed: RemovedSegment[];
+}
+
+/** Sent instead when cleaning leaves a final reply with nothing in it. */
+export const EMPTY_REPLY_FALLBACK =
+  "I can help with this incident. Tell me what you're seeing or what you've checked, and I'll suggest next steps.";
+
+const CALL_TAG =
+  /<\|python_tag\|>|<\|eom_id\|>|<\|eot_id\|>|<function=[^>]*>[\s\S]*?<\/function>|<tool_call>[\s\S]*?<\/tool_call>/g;
+
+const BRACKET_CALL =
+  /\[\s*([A-Za-z_]\w*)\s*\((?:[^()]|\([^()]*\))*\)\s*(?:,\s*[A-Za-z_]\w*\s*\((?:[^()]|\([^()]*\))*\)\s*)*\]/g;
+
+/** Talk about tools or function calls, matched per sentence. */
+function toolTalkPattern(toolNames: string[]): RegExp {
+  const names = toolNames.map((n) => n.replace(/\W/g, "")).filter(Boolean);
+  const named = names.length > 0 ? `\\b(?:${names.join("|")})\\b|` : "";
+  return new RegExp(
+    `${named}\\b(?:function|tool)[ -]calls?\\b|\\b(?:given|provided|available|these|my)\\s+(?:functions|tools)\\b|"parameters"\\s*:`,
+    "i"
+  );
+}
+
+/** End index (exclusive) of the balanced JSON object starting at `start`. */
+function objectEnd(text: string, start: number): number | null {
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i += 1) {
+    const c = text[i];
+    if (inString) {
+      if (c === "\\") i += 1;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === "{") depth += 1;
+    else if (c === "}") {
+      depth -= 1;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return null;
+}
+
+function jsonCallName(candidate: string): string | null | undefined {
+  try {
+    const value: unknown = JSON.parse(candidate);
+    if (typeof value !== "object" || value === null) return undefined;
+    const record = value as Record<string, unknown>;
+    const fn = record.function as Record<string, unknown> | undefined;
+    const name = record.name ?? fn?.name;
+    const args =
+      "parameters" in record ||
+      "arguments" in record ||
+      (fn !== undefined && "arguments" in fn);
+    if (typeof name === "string" && args) return name;
+  } catch {
+    // Not JSON: leave it.
+  }
+  return undefined;
+}
+
+function removeJsonCalls(text: string, removed: RemovedSegment[]): string {
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const start = text.indexOf("{", i);
+    if (start === -1) break;
+    const end = objectEnd(text, start);
+    if (end === null) break;
+    const candidate = text.slice(start, end);
+    const name = jsonCallName(candidate);
+    if (name !== undefined) {
+      out += text.slice(i, start);
+      removed.push({ kind: "json_call", tool: name, text: candidate });
+    } else {
+      out += text.slice(i, end);
+    }
+    i = end;
+  }
+  return out + text.slice(i);
+}
+
+/**
+ * Removes tool-call syntax and tool talk from a reply. Pure, so it is unit
+ * tested with the replies seen in the evaluation.
+ */
+export function sanitizeReply(
+  text: string,
+  toolNames: string[]
+): SanitizedReply {
+  const removed: RemovedSegment[] = [];
+  let out = text.replace(CALL_TAG, (match) => {
+    removed.push({ kind: "call_tag", tool: null, text: match });
+    return "";
+  });
+  out = removeJsonCalls(out, removed);
+  out = out.replace(BRACKET_CALL, (match, name: string) => {
+    const known = toolNames.includes(name);
+    if (!known && !/\w\s*=/.test(match)) return match;
+    removed.push({ kind: "bracket_call", tool: name, text: match });
+    return "";
+  });
+
+  const talk = toolTalkPattern(toolNames);
+  out = out
+    .split("\n")
+    .map((line) =>
+      line
+        .split(/(?<=[.!?:])\s+/)
+        .filter((sentence) => {
+          if (!talk.test(sentence)) return true;
+          const tool = toolNames.find((n) => sentence.includes(n)) ?? null;
+          removed.push({ kind: "tool_talk", tool, text: sentence });
+          return false;
+        })
+        .join(" ")
+    )
+    .join("\n");
+
+  out = out
+    .replace(/```[a-z]*\s*```/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { text: removed.length > 0 ? out : text, removed };
+}
+
+export interface ReplyGuardOptions {
+  toolNames: string[];
+  /** Called once per cleaned text block that had something removed. */
+  onRemoved?: (removed: RemovedSegment[]) => void;
+}
+
+/** The middleware. Tool-call parts and all other parts pass unchanged. */
+export function replyGuard(
+  options: ReplyGuardOptions
+): LanguageModelMiddleware {
+  return {
+    specificationVersion: "v4",
+    async wrapStream({ doStream }) {
+      const result = await doStream();
+      const open = new Map<string, { start: StreamPart; text: string }>();
+      let removedAny = false;
+      let emittedText = false;
+      let sawToolCall = false;
+
+      const emitText = (
+        controller: TransformStreamDefaultController<StreamPart>,
+        start: StreamPart,
+        id: string,
+        text: string
+      ) => {
+        controller.enqueue(start);
+        controller.enqueue({ type: "text-delta", id, delta: text });
+        controller.enqueue({ type: "text-end", id });
+        emittedText = true;
+      };
+
+      const close = (
+        id: string,
+        controller: TransformStreamDefaultController<StreamPart>
+      ) => {
+        const block = open.get(id);
+        if (!block) return;
+        open.delete(id);
+        if (block.text === "") return;
+        const { text, removed } = sanitizeReply(block.text, options.toolNames);
+        if (removed.length > 0) {
+          removedAny = true;
+          options.onRemoved?.(removed);
+        }
+        if (text !== "") emitText(controller, block.start, id, text);
+      };
+
+      const stream = result.stream.pipeThrough(
+        new TransformStream<StreamPart, StreamPart>({
+          transform(part, controller) {
+            switch (part.type) {
+              case "text-start":
+                open.set(part.id, { start: part, text: "" });
+                return;
+              case "text-delta": {
+                const block = open.get(part.id);
+                if (block) block.text += part.delta;
+                else controller.enqueue(part);
+                return;
+              }
+              case "text-end":
+                if (open.has(part.id)) close(part.id, controller);
+                else controller.enqueue(part);
+                return;
+              case "finish":
+                for (const id of [...open.keys()]) close(id, controller);
+                if (removedAny && !emittedText && !sawToolCall) {
+                  emitText(
+                    controller,
+                    { type: "text-start", id: "reply-guard" },
+                    "reply-guard",
+                    EMPTY_REPLY_FALLBACK
+                  );
+                }
+                controller.enqueue(part);
+                return;
+              default:
+                if (part.type === "tool-call") sawToolCall = true;
+                controller.enqueue(part);
+            }
+          },
+          flush(controller) {
+            for (const id of [...open.keys()]) close(id, controller);
+          }
+        })
+      );
+      return { ...result, stream };
+    }
+  };
+}

@@ -22,14 +22,11 @@ import {
   rejectResolution,
   summarize
 } from "./incidents";
-import { gatedModel, incidentTurn, userTexts } from "./incident-turn";
+import { gatedModel, incidentTurn, turnContext } from "./incident-turn";
 import { IncidentLifecycle } from "./incident-lifecycle";
 import { SqlIncidentStore, SqlMeta } from "./incident-store";
-import {
-  MAX_CONTEXT_ENTRIES,
-  MAX_PERSISTED_MESSAGES,
-  MODEL_ID
-} from "./limits";
+import { MAX_CONTEXT_ENTRIES, MAX_PERSISTED_MESSAGES } from "./limits";
+import { resolveModel } from "./models";
 import { limitMessages } from "./model-request";
 import { fixedReply } from "./replies";
 import { nowSeconds } from "./retention";
@@ -210,16 +207,38 @@ export class IncidentAgent extends AIChatAgent<Env> {
     );
     if (refused) return fixedReply(refused);
 
+    const profile = resolveModel(this.env.OPSPILOT_MODEL);
+    if (!profile) {
+      console.log(JSON.stringify({ event: "model_config_error" }));
+      return fixedReply(
+        "The assistant is not configured correctly, so it can't reply right now."
+      );
+    }
+
     const ai = createAI({ binding: this.env.AI });
+    const log = (event: Record<string, unknown>) =>
+      console.log(JSON.stringify(event));
     const result = incidentTurn({
-      model: gatedModel(ai(MODEL_ID), {
-        ...this.ledgers(),
-        clock: nowSeconds,
-        log: (event) => console.log(JSON.stringify(event))
-      }),
+      model: gatedModel(
+        ai(profile.id),
+        {
+          ...this.ledgers(),
+          clock: nowSeconds,
+          log,
+          rates: profile
+        },
+        // Counts and tool names only: never the removed text.
+        (removed) =>
+          log({
+            event: "reply_cleaned",
+            removed: removed.length,
+            kinds: removed.map((r) => r.kind),
+            tools: removed.flatMap((r) => (r.tool ? [r.tool] : []))
+          })
+      ),
       store: this.store,
       messages: await convertToModelMessages(limitMessages(this.messages)),
-      userText: () => userTexts(this.messages),
+      turn: turnContext(this.messages),
       clock: nowSeconds,
       abortSignal: options?.abortSignal,
       onFinish: () => this.incident.touch()

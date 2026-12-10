@@ -54,7 +54,12 @@
   "observability": {
     "enabled": true
   },
-  "upload_source_maps": true
+  "upload_source_maps": true,
+  // The Workers AI model, by its key in src/models.ts. Changing it changes
+  // cost and behavior: evaluate first (docs/MODEL-EVALUATION.md).
+  "vars": {
+    "OPSPILOT_MODEL": "llama-3.3"
+  }
   /**
    * Smart Placement
    * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement

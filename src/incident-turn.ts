@@ -15,28 +15,73 @@ import {
 } from "ai";
 import { budgetGate, type GateOptions } from "./budget-gate";
 import {
+  type EvidenceSource,
   incidentSnapshot,
   incidentTools,
   type IncidentStore,
-  toolHandlers
+  toolHandlers,
+  type TurnContext
 } from "./incidents";
+import { replyGuard, type RemovedSegment } from "./reply-guard";
 import { MAX_STEPS } from "./limits";
 import { modelCallSettings, systemPrompt } from "./model-request";
 
 type BaseModel = Parameters<typeof wrapLanguageModel>[0]["model"];
 
-/** Wraps a model so that every call passes the budget gate (budget-gate.ts). */
-export function gatedModel(model: BaseModel, gate: GateOptions): LanguageModel {
-  return wrapLanguageModel({ model, middleware: budgetGate(gate) });
+/**
+ * Names the reply guard removes from reply text: the current tools and the
+ * removed getIncidentContext tool, which models still sometimes name.
+ */
+export const GUARDED_TOOL_NAMES = [
+  "recordFinding",
+  "updateIncidentStatus",
+  "getIncidentContext"
+];
+
+/**
+ * Wraps a model so that every call passes the budget gate (budget-gate.ts)
+ * and every reply passes the reply guard (reply-guard.ts). Both are code, so
+ * they apply the same way to any model.
+ */
+export function gatedModel(
+  model: BaseModel,
+  gate: GateOptions,
+  onReplyCleaned?: (removed: RemovedSegment[]) => void
+): LanguageModel {
+  return wrapLanguageModel({
+    model,
+    middleware: [
+      budgetGate(gate),
+      replyGuard({ toolNames: GUARDED_TOOL_NAMES, onRemoved: onReplyCleaned })
+    ]
+  });
 }
 
-/** Text of the user's own messages: the only chat text findings may quote. */
-export function userTexts(messages: UIMessage[]): string[] {
-  return messages
-    .filter((message) => message.role === "user")
-    .flatMap((message) =>
-      message.parts.flatMap((part) => (part.type === "text" ? [part.text] : []))
-    );
+function textOf(message: UIMessage): string {
+  return message.parts
+    .flatMap((part) => (part.type === "text" ? [part.text] : []))
+    .join("\n");
+}
+
+/**
+ * The turn context the tools check against, built from the app's own stored
+ * messages: the user's messages are the only chat text findings may quote,
+ * each identified by its message id.
+ */
+export function turnContext(messages: UIMessage[]): TurnContext {
+  const users = messages.filter((message) => message.role === "user");
+  return {
+    evidenceSources: (): EvidenceSource[] =>
+      users.map((message) => ({
+        kind: "user_message",
+        id: message.id,
+        text: textOf(message)
+      })),
+    latestUserMessage: () => {
+      const last = users.at(-1);
+      return last ? textOf(last) : "";
+    }
+  };
 }
 
 export interface TurnOptions {
@@ -44,7 +89,7 @@ export interface TurnOptions {
   store: IncidentStore;
   /** History already limited by limitMessages and converted for the model. */
   messages: ModelMessage[];
-  userText: () => string[];
+  turn: TurnContext;
   clock: () => number;
   abortSignal?: AbortSignal;
   onFinish?: () => Promise<void> | void;
@@ -57,7 +102,8 @@ export function incidentTurn(options: TurnOptions) {
     messages: options.messages,
     // Only server-defined tools. Tools a client sends are ignored.
     tools: incidentTools(
-      toolHandlers(options.store, options.clock, options.userText)
+      toolHandlers(options.store, options.clock, options.turn),
+      options.store.get()?.status ?? null
     ),
     ...modelCallSettings,
     stopWhen: stepCountIs(MAX_STEPS),

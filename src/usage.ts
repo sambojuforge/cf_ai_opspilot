@@ -8,11 +8,8 @@
  * synchronously with no `await` in between, so two concurrent calls can never
  * both pass a check that only one of them should pass.
  */
-import {
-  CHARS_PER_TOKEN_ESTIMATE,
-  NEURONS_PER_MILLION_INPUT_TOKENS,
-  NEURONS_PER_MILLION_OUTPUT_TOKENS
-} from "./limits";
+import { CHARS_PER_TOKEN_ESTIMATE } from "./limits";
+import { DEFAULT_MODEL_KEY, MODELS, neuronsForModel } from "./models";
 
 type Row = Record<string, SqlStorageValue>;
 
@@ -21,13 +18,13 @@ export function estimateTokens(chars: number): number {
   return Math.ceil(chars / CHARS_PER_TOKEN_ESTIMATE);
 }
 
-/** Estimated Neurons for a model call. Rounds up, so estimates never undercount. */
+/**
+ * Estimated Neurons for a call to the default model. Rounds up, so estimates
+ * never undercount. The budget gate uses the configured model's own rates
+ * (neuronsForModel in models.ts).
+ */
 export function neuronsFor(inputTokens: number, outputTokens: number): number {
-  return Math.ceil(
-    (inputTokens * NEURONS_PER_MILLION_INPUT_TOKENS +
-      outputTokens * NEURONS_PER_MILLION_OUTPUT_TOKENS) /
-      1_000_000
-  );
+  return neuronsForModel(MODELS[DEFAULT_MODEL_KEY], inputTokens, outputTokens);
 }
 
 /** UTC day key, e.g. "2026-12-09". Budgets reset when it changes. */

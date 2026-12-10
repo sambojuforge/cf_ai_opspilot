@@ -14,9 +14,14 @@
 import type { LanguageModelMiddleware } from "ai";
 import { MAX_INPUT_TOKENS, MAX_OUTPUT_TOKENS, TURN_NEURONS } from "./limits";
 import {
+  DEFAULT_MODEL_KEY,
+  MODELS,
+  type ModelProfile,
+  neuronsForModel
+} from "./models";
+import {
   type Admission,
   estimateTokens,
-  neuronsFor,
   type Reservation,
   secondsUntilUtcMidnight
 } from "./usage";
@@ -45,6 +50,11 @@ export interface GateOptions {
   newId?: () => string;
   /** One line per model call, without any prompt or reply content. */
   log?: (event: Record<string, unknown>) => void;
+  /** Neuron rates of the model being called. Defaults to the default model. */
+  rates?: Pick<
+    ModelProfile,
+    "neuronsPerMillionInput" | "neuronsPerMillionOutput"
+  >;
 }
 
 /** Plain-language replies when a limit stops a model call. */
@@ -152,12 +162,16 @@ function emptyUsage(): Usage {
  */
 export function measuredNeurons(
   usage: Usage | undefined,
-  reserved: number
+  reserved: number,
+  rates: Pick<
+    ModelProfile,
+    "neuronsPerMillionInput" | "neuronsPerMillionOutput"
+  > = MODELS[DEFAULT_MODEL_KEY]
 ): number {
   const input = usage?.inputTokens.total;
   const output = usage?.outputTokens.total;
   if (input === undefined || output === undefined) return reserved;
-  return neuronsFor(input, output);
+  return neuronsForModel(rates, input, output);
 }
 
 /**
@@ -167,6 +181,7 @@ export function measuredNeurons(
 export function budgetGate(options: GateOptions): LanguageModelMiddleware {
   const newId = options.newId ?? (() => crypto.randomUUID());
   const log = options.log ?? (() => {});
+  const rates = options.rates ?? MODELS[DEFAULT_MODEL_KEY];
   let turnRemaining = TURN_NEURONS;
 
   return {
@@ -178,7 +193,8 @@ export function budgetGate(options: GateOptions): LanguageModelMiddleware {
       if (!fitted) return fixedStream(limitMessage("input", now));
 
       const inputTokens = estimateInputTokens(fitted);
-      const reserved = neuronsFor(
+      const reserved = neuronsForModel(
+        rates,
         inputTokens,
         fitted.maxOutputTokens ?? MAX_OUTPUT_TOKENS
       );
@@ -203,7 +219,7 @@ export function budgetGate(options: GateOptions): LanguageModelMiddleware {
       const settle = async () => {
         if (settled) return;
         settled = true;
-        const neurons = measuredNeurons(usage, reserved);
+        const neurons = measuredNeurons(usage, reserved, rates);
         turnRemaining += reserved - neurons;
         log({
           event: "model_call",
