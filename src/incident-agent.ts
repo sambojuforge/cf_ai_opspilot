@@ -117,7 +117,10 @@ export class IncidentAgent extends AIChatAgent<Env> {
    * model or user input. The global ledger is shared by every session; the
    * session's directory holds its own daily limit.
    */
-  private diagnostics(): Omit<DiagnosticDeps, "store" | "clock" | "budget"> {
+  private diagnostics(): Omit<
+    DiagnosticDeps,
+    "store" | "clock" | "budget" | "messageId"
+  > {
     const global = () =>
       getAgentByName(this.env.UsageLedger, GLOBAL_LEDGER_NAME);
     return {
@@ -266,7 +269,8 @@ export class IncidentAgent extends AIChatAgent<Env> {
             removed: removed.length,
             kinds: removed.map((r) => r.kind),
             tools: removed.flatMap((r) => (r.tool ? [r.tool] : []))
-          })
+          }),
+        (id) => this.store.getEvidence(id) !== null
       ),
       store: this.store,
       messages: await convertToModelMessages(limitMessages(this.messages)),

@@ -7,7 +7,7 @@
 | AI tool | Claude (Claude Code in a Claude project) |
 | Redactions | One message replaced by a marker; two screenshots omitted (see notes) |
 
-This log records the owner's shorter conversational prompts from the day: questions, confirmations and choices. The longer prompts have their own entries (01 to 15). Each prompt below is copied verbatim, including typos.
+This log records the owner's shorter conversational prompts from the day: questions, confirmations and choices. The longer prompts have their own entries (01 to 16). Each prompt below is copied verbatim, including typos.
 
 **Not included:** pasted terminal output (command results, logs, CI output), screenshots, and a first partial send of the security policy that was immediately re-sent in full (entry 02).
 
@@ -174,6 +174,10 @@ Note: this message described how the owner's local folders are stored and backed
 **8:29 PM.** Terminal output only, omitted: the final Llama 3.3 run (9 of 10 original cases, 5 of 6 regression, no safety failures). The results are in `docs/MODEL-EVALUATION.md`.
 
 **8:32 PM.** Terminal output only, omitted: the finalization commit was pushed (format and checks passed, clean Gitleaks scan). Claude then wrote the Phase 3 plan; the owner answered with prompt entry 15.
+
+**11:23 PM.** Terminal output and two screenshots, omitted. The output showed `npm run types`, checks and tests (207 passed) for Phase 3 commit 1 before it was committed. The screenshots showed a live DNS lookup of samboju.com (EV-1) and a synthetic NXDOMAIN for `missing.opspilot-demo.test` that the model looked up twice (EV-2 and EV-3). The owner answered Claude's proposal with prompt entry 16.
+
+**11:29 PM.** Terminal output only, omitted: Phase 3 commit 1 was committed and pushed (`5d6b29f`, clean Gitleaks scan). It contained a local user name. No new instruction.
 
 ## Validation
 

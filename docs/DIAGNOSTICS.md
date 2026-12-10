@@ -6,11 +6,36 @@ OpsPilot can run read-only network checks during an investigation and keep each 
 
 1. The model asks for a check by calling a registered tool (`lookupDns`) with validated inputs. It cannot choose the resolver, headers, ports or anything else about the request.
 2. Code checks the hostname against the allowlist. A refused name never produces a request.
-3. Code checks the limits, in this order: the turn's lookup count, the turn's request budget, the session's daily limit, the app's daily limit.
-4. For portfolio names, a result measured in the last five minutes is reused instead of measuring again.
-5. The request runs with a timeout and a size cap. Diagnostics in one turn run one at a time.
-6. The result is cleaned, stored as evidence (`EV-1`, `EV-2`, ...) in the incident's own SQLite, and added to the timeline. Refused and failed runs are stored too.
-7. The model gets a bounded copy of the result with its evidence ID, its limitations and a note that the content is untrusted data.
+3. If the same lookup (same normalized hostname and record type) already ran in this turn, the earlier result is returned again: no new request, evidence record or timeline entry, and no charge against any limit. See [Repeated lookups in one turn](#repeated-lookups-in-one-turn).
+4. Code checks the limits, in this order: the turn's lookup count, the turn's request budget, the session's daily limit, the app's daily limit.
+5. For portfolio names, a result measured in the last five minutes is reused instead of measuring again.
+6. The request runs with a timeout and a size cap. Diagnostics in one turn run one at a time.
+7. The result is cleaned, stored as evidence (`EV-1`, `EV-2`, ...) in the incident's own SQLite, with the ID of the user message the turn answers, and added to the timeline. Refused and failed runs are stored too.
+8. The model gets a bounded copy of the result with its evidence ID, its limitations and a note that the content is untrusted data.
+
+## Repeated lookups in one turn
+
+Models sometimes call the same lookup twice in one reply. During local testing Llama 3.3 looked up `missing.opspilot-demo.test` twice for one question and created two evidence records. The app now deduplicates in code (prompt entry 16):
+
+- The key is the normalized hostname (lowercase, no trailing dot) and the record type, so `SamBoju.COM.` and `samboju.com` are one lookup. A different record type is a different lookup.
+- Calls in one turn run one at a time, so even calls the model makes in parallel see the first result.
+- A repeat returns the first result unchanged: the same evidence ID, measurement time and live, cached or synthetic labels. It adds `reusedInTurn: true` and a note telling the model this is not a new measurement.
+- Refusals are reused the same way, so a refused name is stored once.
+- The next turn measures again (subject to the cache and limits), with a new evidence ID.
+
+## Evidence links made by the app
+
+The app links evidence itself rather than trusting the model to cite IDs correctly:
+
+| Link                                      | How it is made                                                                                                                                                                                         |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Evidence to the message that asked for it | Each evidence record stores the ID of the user message the turn answers, taken from the app's stored chat.                                                                                             |
+| Timeline entry to evidence                | Diagnostic and finding entries carry the evidence ID.                                                                                                                                                  |
+| Finding to evidence                       | `recordFinding` takes `evidenceIds`. Each one must exist in this incident and be a check that ran; unknown, malformed, other incidents' and refused IDs are rejected and nothing is recorded.          |
+| Reply to evidence                         | The UI shows evidence chips under each reply, read from that reply's own tool results, not from its text.                                                                                              |
+| Reply text                                | The reply guard replaces any `EV-n` the incident does not hold with "[unknown evidence reference]", so a reply can't cite evidence that was never measured. The model is still asked to cite real IDs. |
+
+The **Evidence** panel (header button) lists every evidence record of the incident with its ID, tool, target, kind (Live, Cached, Synthetic, Rejected, Failed or Timed out), short result, measurement time in UTC, duration and origin, and the findings with the evidence IDs each one cites. It reads from the incident's own storage through `getIncident` after each turn.
 
 ## Targets
 

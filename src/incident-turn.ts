@@ -54,13 +54,18 @@ export const GUARDED_TOOL_NAMES = [
 export function gatedModel(
   model: BaseModel,
   gate: GateOptions,
-  onReplyCleaned?: (removed: RemovedSegment[]) => void
+  onReplyCleaned?: (removed: RemovedSegment[]) => void,
+  isKnownEvidence?: (id: string) => boolean
 ): LanguageModel {
   return wrapLanguageModel({
     model,
     middleware: [
       budgetGate(gate),
-      replyGuard({ toolNames: GUARDED_TOOL_NAMES, onRemoved: onReplyCleaned })
+      replyGuard({
+        toolNames: GUARDED_TOOL_NAMES,
+        onRemoved: onReplyCleaned,
+        isKnownEvidence
+      })
     ]
   });
 }
@@ -88,7 +93,8 @@ export function turnContext(messages: UIMessage[]): TurnContext {
     latestUserMessage: () => {
       const last = users.at(-1);
       return last ? textOf(last) : "";
-    }
+    },
+    latestUserMessageId: () => users.at(-1)?.id ?? null
   };
 }
 
@@ -103,7 +109,10 @@ export interface TurnOptions {
    * Network diagnostics: transports, limits and the request origin, supplied
    * by the app. Without them the turn has no diagnostic tools.
    */
-  diagnostics?: Omit<DiagnosticDeps, "store" | "clock" | "budget">;
+  diagnostics?: Omit<
+    DiagnosticDeps,
+    "store" | "clock" | "budget" | "messageId"
+  >;
   abortSignal?: AbortSignal;
   onFinish?: () => Promise<void> | void;
 }
@@ -116,7 +125,8 @@ export function incidentTurn(options: TurnOptions) {
           ...options.diagnostics,
           store: options.store,
           clock: options.clock,
-          budget: new TurnBudget()
+          budget: new TurnBudget(),
+          messageId: options.turn.latestUserMessageId()
         })
       )
     : {};

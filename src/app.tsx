@@ -7,11 +7,18 @@ import { agentName } from "./guard";
 import type { IncidentSummary } from "./incidents";
 import {
   CreateIncidentForm,
+  EvidenceChip,
+  EvidencePanel,
+  type FindingView,
   IncidentSidebar,
   useIncidents,
   useUsage
 } from "./incident-ui";
-import { STATUS_LABELS } from "./incident-view";
+import {
+  type EvidenceView,
+  messageEvidenceIds,
+  STATUS_LABELS
+} from "./incident-view";
 import {
   Badge,
   Button,
@@ -37,7 +44,8 @@ import {
   XCircleIcon,
   BrainIcon,
   CaretDownIcon,
-  BugIcon
+  BugIcon,
+  ListChecksIcon
 } from "@phosphor-icons/react";
 
 function ThemeToggle() {
@@ -256,6 +264,14 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
   const [pendingResolution, setPendingResolution] = useState<string | null>(
     null
   );
+  const [evidence, setEvidence] = useState<EvidenceView[]>([]);
+  const [findings, setFindings] = useState<FindingView[]>([]);
+  const [showEvidence, setShowEvidence] = useState(false);
+  const [selectedEvidence, setSelectedEvidence] = useState<string | null>(null);
+  const selectEvidence = useCallback((id: string) => {
+    setSelectedEvidence(id);
+    setShowEvidence(true);
+  }, []);
   const agent = useAgent<IncidentAgent>({
     agent: "IncidentAgent",
     name: agentName(sessionId, incident.id),
@@ -289,8 +305,12 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
       .then((data) => {
         const record = data as {
           incident: { pendingResolution: string | null };
+          evidence?: EvidenceView[];
+          findings?: FindingView[];
         } | null;
         setPendingResolution(record?.incident.pendingResolution ?? null);
+        setEvidence(record?.evidence ?? []);
+        setFindings(record?.findings ?? []);
       })
       .catch(() => setPendingResolution(null));
   }, [agent]);
@@ -335,305 +355,355 @@ function Chat({ sessionId, incident, onDeleteIncident, onChanged }: ChatProps) {
     if (textareaRef.current) textareaRef.current.style.height = "auto";
   }, [input, isStreaming, sendMessage]);
 
+  const evidenceById = new Map(evidence.map((e) => [e.id, e]));
+
   return (
-    <div className="flex-1 min-w-0 flex flex-col h-screen bg-kumo-elevated relative">
-      {/* Header: title and actions on the first line, details on the second */}
-      <header className="px-5 py-3 bg-kumo-base border-b border-kumo-line space-y-1.5">
-        <div className="flex items-center gap-3">
-          <h2
-            className="flex-1 min-w-0 truncate text-base font-semibold text-kumo-default"
-            title={incident.title}
-          >
-            {incident.title}
-          </h2>
-          <div className="flex items-center gap-2 shrink-0">
-            <ThemeToggle />
-            <Button
-              variant="secondary"
-              size="sm"
-              icon={<TrashIcon size={14} />}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Clear this conversation? The incident record, timeline and findings are kept."
+    <div className="flex-1 min-w-0 flex h-screen">
+      <div className="flex-1 min-w-0 flex flex-col h-screen bg-kumo-elevated relative">
+        {/* Header: title and actions on the first line, details on the second */}
+        <header className="px-5 py-3 bg-kumo-base border-b border-kumo-line space-y-1.5">
+          <div className="flex items-center gap-3">
+            <h2
+              className="flex-1 min-w-0 truncate text-base font-semibold text-kumo-default"
+              title={incident.title}
+            >
+              {incident.title}
+            </h2>
+            <div className="flex items-center gap-2 shrink-0">
+              <ThemeToggle />
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<ListChecksIcon size={14} />}
+                aria-pressed={showEvidence}
+                onClick={() => setShowEvidence((open) => !open)}
+              >
+                Evidence ({evidence.length})
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                icon={<TrashIcon size={14} />}
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Clear this conversation? The incident record, timeline and findings are kept."
+                    )
                   )
-                )
-                  clearHistory();
-              }}
-            >
-              Clear chat
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Delete this incident, its conversation and findings? This cannot be undone."
+                    clearHistory();
+                }}
+              >
+                Clear chat
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  if (
+                    window.confirm(
+                      "Delete this incident, its conversation and findings? This cannot be undone."
+                    )
                   )
-                )
-                  onDeleteIncident();
-              }}
-            >
-              Delete incident
-            </Button>
+                    onDeleteIncident();
+                }}
+              >
+                Delete incident
+              </Button>
+            </div>
           </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge
-            variant={
-              incident.severity === "SEV1" || incident.severity === "SEV2"
-                ? "destructive"
-                : "secondary"
-            }
-          >
-            {incident.severity}
-          </Badge>
-          <Badge variant="secondary">{STATUS_LABELS[incident.status]}</Badge>
-          <div className="flex items-center gap-1.5 ml-2">
-            <CircleIcon
-              size={8}
-              weight="fill"
-              className={connected ? "text-kumo-success" : "text-kumo-danger"}
-            />
-            <Text size="xs" variant="secondary">
-              {connected ? "Connected" : "Disconnected"}
-            </Text>
-          </div>
-          <div className="flex items-center gap-1.5 ml-2">
-            <BugIcon size={14} className="text-kumo-inactive" />
-            <Switch
-              checked={showDebug}
-              onCheckedChange={setShowDebug}
-              size="sm"
-              aria-label="Toggle debug mode"
-            />
-          </div>
-        </div>
-      </header>
-
-      {pendingResolution !== null && (
-        <div className="px-5 py-3 bg-kumo-base border-b border-kumo-line">
-          <div className="max-w-3xl mx-auto flex flex-wrap items-center gap-3">
-            <Text size="sm">
-              The assistant proposes resolving this incident:{" "}
-              {pendingResolution}
-            </Text>
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => decideResolution("confirmResolution")}
-            >
-              Confirm resolved
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => decideResolution("rejectResolution")}
-            >
-              Keep open
-            </Button>
-          </div>
-        </div>
-      )}
-
-      {/* Messages */}
-      <div className="flex-1 overflow-y-auto">
-        <div className="max-w-3xl mx-auto px-5 py-6 space-y-5">
-          {messages.length === 0 && (
-            <Empty
-              icon={<ChatCircleDotsIcon size={32} />}
-              title="Start the investigation"
-              contents={
-                <div className="flex flex-wrap justify-center gap-2">
-                  {[
-                    "Summarize this incident and suggest the first checks.",
-                    "How do I tell a DNS problem from an origin outage?",
-                    "What should I check first for intermittent 5xx errors?"
-                  ].map((prompt) => (
-                    <Button
-                      key={prompt}
-                      variant="outline"
-                      size="sm"
-                      disabled={isStreaming}
-                      onClick={() => {
-                        sendMessage({
-                          role: "user",
-                          parts: [{ type: "text", text: prompt }]
-                        });
-                        renewSession();
-                      }}
-                    >
-                      {prompt}
-                    </Button>
-                  ))}
-                </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge
+              variant={
+                incident.severity === "SEV1" || incident.severity === "SEV2"
+                  ? "destructive"
+                  : "secondary"
               }
-            />
-          )}
+            >
+              {incident.severity}
+            </Badge>
+            <Badge variant="secondary">{STATUS_LABELS[incident.status]}</Badge>
+            <div className="flex items-center gap-1.5 ml-2">
+              <CircleIcon
+                size={8}
+                weight="fill"
+                className={connected ? "text-kumo-success" : "text-kumo-danger"}
+              />
+              <Text size="xs" variant="secondary">
+                {connected ? "Connected" : "Disconnected"}
+              </Text>
+            </div>
+            <div className="flex items-center gap-1.5 ml-2">
+              <BugIcon size={14} className="text-kumo-inactive" />
+              <Switch
+                checked={showDebug}
+                onCheckedChange={setShowDebug}
+                size="sm"
+                aria-label="Toggle debug mode"
+              />
+            </div>
+          </div>
+        </header>
 
-          {messages.map((message: UIMessage, index: number) => {
-            const isUser = message.role === "user";
-            const isLastAssistant =
-              message.role === "assistant" && index === messages.length - 1;
+        {pendingResolution !== null && (
+          <div className="px-5 py-3 bg-kumo-base border-b border-kumo-line">
+            <div className="max-w-3xl mx-auto flex flex-wrap items-center gap-3">
+              <Text size="sm">
+                The assistant proposes resolving this incident:{" "}
+                {pendingResolution}
+              </Text>
+              <Button
+                variant="primary"
+                size="sm"
+                onClick={() => decideResolution("confirmResolution")}
+              >
+                Confirm resolved
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => decideResolution("rejectResolution")}
+              >
+                Keep open
+              </Button>
+            </div>
+          </div>
+        )}
 
-            return (
-              <div key={message.id} className="space-y-2">
-                {showDebug && (
-                  <pre className="text-[11px] text-kumo-subtle bg-kumo-control rounded-lg p-3 overflow-auto max-h-64">
-                    {JSON.stringify(message, null, 2)}
-                  </pre>
-                )}
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto">
+          <div className="max-w-3xl mx-auto px-5 py-6 space-y-5">
+            {messages.length === 0 && (
+              <Empty
+                icon={<ChatCircleDotsIcon size={32} />}
+                title="Start the investigation"
+                contents={
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {[
+                      "Summarize this incident and suggest the first checks.",
+                      "How do I tell a DNS problem from an origin outage?",
+                      "What should I check first for intermittent 5xx errors?"
+                    ].map((prompt) => (
+                      <Button
+                        key={prompt}
+                        variant="outline"
+                        size="sm"
+                        disabled={isStreaming}
+                        onClick={() => {
+                          sendMessage({
+                            role: "user",
+                            parts: [{ type: "text", text: prompt }]
+                          });
+                          renewSession();
+                        }}
+                      >
+                        {prompt}
+                      </Button>
+                    ))}
+                  </div>
+                }
+              />
+            )}
 
-                {/* Render parts in chronological (array) order */}
-                {message.parts.map((part, i) => {
-                  const key = `${message.id}-${i}`;
+            {messages.map((message: UIMessage, index: number) => {
+              const isUser = message.role === "user";
+              const isLastAssistant =
+                message.role === "assistant" && index === messages.length - 1;
 
-                  if (isToolUIPart(part)) {
-                    return (
-                      <ToolPartView
-                        key={key}
-                        part={part}
-                        addToolApprovalResponse={addToolApprovalResponse}
-                      />
-                    );
-                  }
+              return (
+                <div key={message.id} className="space-y-2">
+                  {showDebug && (
+                    <pre className="text-[11px] text-kumo-subtle bg-kumo-control rounded-lg p-3 overflow-auto max-h-64">
+                      {JSON.stringify(message, null, 2)}
+                    </pre>
+                  )}
 
-                  if (part.type === "reasoning") {
-                    if (!part.text.trim()) return null;
-                    const isDone = part.state === "done" || !isStreaming;
-                    return (
-                      <div key={key} className="flex justify-start">
-                        <details className="max-w-[85%] w-full" open={!isDone}>
-                          <summary className="flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg bg-purple-500/10 border border-purple-500/20 text-sm select-none">
-                            <BrainIcon size={14} className="text-purple-400" />
-                            <span className="font-medium text-kumo-default">
-                              Reasoning
-                            </span>
-                            {isDone ? (
-                              <span className="text-xs text-kumo-success">
-                                Complete
-                              </span>
-                            ) : (
-                              <span className="text-xs text-kumo-brand">
-                                Thinking...
-                              </span>
-                            )}
-                            <CaretDownIcon
-                              size={14}
-                              className="ml-auto text-kumo-inactive"
-                            />
-                          </summary>
-                          <pre className="mt-2 px-3 py-2 rounded-lg bg-kumo-control text-xs text-kumo-default whitespace-pre-wrap overflow-auto max-h-64">
-                            {part.text}
-                          </pre>
-                        </details>
-                      </div>
-                    );
-                  }
+                  {/* Render parts in chronological (array) order */}
+                  {message.parts.map((part, i) => {
+                    const key = `${message.id}-${i}`;
 
-                  if (part.type === "text") {
-                    if (!part.text) return null;
-
-                    if (isUser) {
+                    if (isToolUIPart(part)) {
                       return (
-                        <div key={key} className="flex justify-end">
-                          <div className="max-w-[85%] px-4 py-2.5 rounded-2xl rounded-br-md bg-kumo-contrast text-kumo-inverse leading-relaxed">
-                            {part.text}
+                        <ToolPartView
+                          key={key}
+                          part={part}
+                          addToolApprovalResponse={addToolApprovalResponse}
+                        />
+                      );
+                    }
+
+                    if (part.type === "reasoning") {
+                      if (!part.text.trim()) return null;
+                      const isDone = part.state === "done" || !isStreaming;
+                      return (
+                        <div key={key} className="flex justify-start">
+                          <details
+                            className="max-w-[85%] w-full"
+                            open={!isDone}
+                          >
+                            <summary className="flex items-center gap-2 cursor-pointer px-3 py-2 rounded-lg bg-purple-500/10 border border-purple-500/20 text-sm select-none">
+                              <BrainIcon
+                                size={14}
+                                className="text-purple-400"
+                              />
+                              <span className="font-medium text-kumo-default">
+                                Reasoning
+                              </span>
+                              {isDone ? (
+                                <span className="text-xs text-kumo-success">
+                                  Complete
+                                </span>
+                              ) : (
+                                <span className="text-xs text-kumo-brand">
+                                  Thinking...
+                                </span>
+                              )}
+                              <CaretDownIcon
+                                size={14}
+                                className="ml-auto text-kumo-inactive"
+                              />
+                            </summary>
+                            <pre className="mt-2 px-3 py-2 rounded-lg bg-kumo-control text-xs text-kumo-default whitespace-pre-wrap overflow-auto max-h-64">
+                              {part.text}
+                            </pre>
+                          </details>
+                        </div>
+                      );
+                    }
+
+                    if (part.type === "text") {
+                      if (!part.text) return null;
+
+                      if (isUser) {
+                        return (
+                          <div key={key} className="flex justify-end">
+                            <div className="max-w-[85%] px-4 py-2.5 rounded-2xl rounded-br-md bg-kumo-contrast text-kumo-inverse leading-relaxed">
+                              {part.text}
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      return (
+                        <div key={key} className="flex justify-start">
+                          <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-kumo-base text-kumo-default leading-relaxed">
+                            <Streamdown
+                              className="sd-theme rounded-2xl rounded-bl-md p-3"
+                              plugins={{ code }}
+                              controls={false}
+                              isAnimating={isLastAssistant && isStreaming}
+                            >
+                              {part.text}
+                            </Streamdown>
                           </div>
                         </div>
                       );
                     }
 
-                    return (
-                      <div key={key} className="flex justify-start">
-                        <div className="max-w-[85%] rounded-2xl rounded-bl-md bg-kumo-base text-kumo-default leading-relaxed">
-                          <Streamdown
-                            className="sd-theme rounded-2xl rounded-bl-md p-3"
-                            plugins={{ code }}
-                            controls={false}
-                            isAnimating={isLastAssistant && isStreaming}
-                          >
-                            {part.text}
-                          </Streamdown>
+                    return null;
+                  })}
+
+                  {/* Evidence this message's own tool results produced. */}
+                  {!isUser &&
+                    (() => {
+                      const ids = messageEvidenceIds(message.parts);
+                      if (ids.length === 0) return null;
+                      return (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <Text size="xs" variant="secondary">
+                            Evidence:
+                          </Text>
+                          {ids.map((id) => (
+                            <EvidenceChip
+                              key={id}
+                              id={id}
+                              evidence={evidenceById.get(id)}
+                              onSelect={selectEvidence}
+                            />
+                          ))}
                         </div>
-                      </div>
-                    );
-                  }
+                      );
+                    })()}
+                </div>
+              );
+            })}
 
-                  return null;
-                })}
-              </div>
-            );
-          })}
-
-          <div ref={messagesEndRef} />
-        </div>
-      </div>
-
-      {/* Input */}
-      <div className="border-t border-kumo-line bg-kumo-base">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            send();
-          }}
-          className="max-w-3xl mx-auto px-5 py-4"
-        >
-          <div className="flex items-end gap-3 rounded-xl border border-kumo-line bg-kumo-base p-3 shadow-sm focus-within:ring-2 focus-within:ring-kumo-ring focus-within:border-transparent transition-shadow">
-            <InputArea
-              ref={textareaRef}
-              value={input}
-              onValueChange={setInput}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  send();
-                }
-              }}
-              onInput={(e) => {
-                const el = e.currentTarget;
-                el.style.height = "auto";
-                el.style.height = `${el.scrollHeight}px`;
-              }}
-              placeholder="Describe the incident..."
-              maxLength={4000}
-              disabled={!connected || isStreaming}
-              rows={1}
-              className="flex-1 ring-0! focus:ring-0! shadow-none! bg-transparent! outline-none! resize-none max-h-40"
-            />
-            {isStreaming ? (
-              <Button
-                type="button"
-                variant="secondary"
-                shape="square"
-                aria-label="Stop generation"
-                icon={<StopIcon size={18} />}
-                onClick={stop}
-                className="mb-0.5"
-              />
-            ) : (
-              <Button
-                type="submit"
-                variant="primary"
-                shape="square"
-                aria-label="Send message"
-                disabled={!input.trim() || !connected}
-                icon={<PaperPlaneRightIcon size={18} />}
-                className="mb-0.5"
-              />
-            )}
+            <div ref={messagesEndRef} />
           </div>
-        </form>
-        <div className="flex flex-col items-center gap-2 pb-3">
-          <Text size="xs" variant="secondary">
-            Anonymous session. Incidents and conversations are deleted
-            automatically after 7 days without activity, or whenever you delete
-            them. Use synthetic data only.
-          </Text>
-          <PoweredByCloudflare href="https://developers.cloudflare.com/agents/" />
+        </div>
+
+        {/* Input */}
+        <div className="border-t border-kumo-line bg-kumo-base">
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              send();
+            }}
+            className="max-w-3xl mx-auto px-5 py-4"
+          >
+            <div className="flex items-end gap-3 rounded-xl border border-kumo-line bg-kumo-base p-3 shadow-sm focus-within:ring-2 focus-within:ring-kumo-ring focus-within:border-transparent transition-shadow">
+              <InputArea
+                ref={textareaRef}
+                value={input}
+                onValueChange={setInput}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    send();
+                  }
+                }}
+                onInput={(e) => {
+                  const el = e.currentTarget;
+                  el.style.height = "auto";
+                  el.style.height = `${el.scrollHeight}px`;
+                }}
+                placeholder="Describe the incident..."
+                maxLength={4000}
+                disabled={!connected || isStreaming}
+                rows={1}
+                className="flex-1 ring-0! focus:ring-0! shadow-none! bg-transparent! outline-none! resize-none max-h-40"
+              />
+              {isStreaming ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  shape="square"
+                  aria-label="Stop generation"
+                  icon={<StopIcon size={18} />}
+                  onClick={stop}
+                  className="mb-0.5"
+                />
+              ) : (
+                <Button
+                  type="submit"
+                  variant="primary"
+                  shape="square"
+                  aria-label="Send message"
+                  disabled={!input.trim() || !connected}
+                  icon={<PaperPlaneRightIcon size={18} />}
+                  className="mb-0.5"
+                />
+              )}
+            </div>
+          </form>
+          <div className="flex flex-col items-center gap-2 pb-3">
+            <Text size="xs" variant="secondary">
+              Anonymous session. Incidents and conversations are deleted
+              automatically after 7 days without activity, or whenever you
+              delete them. Use synthetic data only.
+            </Text>
+            <PoweredByCloudflare href="https://developers.cloudflare.com/agents/" />
+          </div>
         </div>
       </div>
+      {showEvidence && (
+        <EvidencePanel
+          evidence={evidence}
+          findings={findings}
+          selectedId={selectedEvidence}
+          onSelect={setSelectedEvidence}
+          onClose={() => setShowEvidence(false)}
+        />
+      )}
     </div>
   );
 }

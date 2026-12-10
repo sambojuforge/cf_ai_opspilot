@@ -93,6 +93,7 @@ function setup(overrides: Partial<DiagnosticDeps> = {}) {
     session: { admit: async (t) => sessionCounters.admit(SESSION_RULES, t) },
     dns: { portfolio: portfolio.transport, demo: demo.transport },
     origin: "local_dev",
+    messageId: "m1",
     ...overrides
   };
   return {
@@ -103,6 +104,10 @@ function setup(overrides: Partial<DiagnosticDeps> = {}) {
     tools: diagnosticHandlers(deps),
     advance: (seconds: number) => {
       now += seconds;
+    },
+    /** Starts the next chat turn: a fresh per-turn budget, as the app does. */
+    nextTurn: () => {
+      deps.budget = new TurnBudget();
     }
   };
 }
@@ -269,6 +274,7 @@ describe("lookupDns tool", () => {
     expect(first.store.recentEvidence(10)).toHaveLength(1);
 
     second.advance(DIAGNOSTIC_LIMITS.portfolioCacheSeconds);
+    second.nextTurn();
     const fresh = await second.tools.lookupDns({
       hostname: "samboju.com",
       type: "A"
@@ -278,8 +284,9 @@ describe("lookupDns tool", () => {
   });
 
   it("does not cache demo results or timeouts", async () => {
-    const { tools, demo } = setup();
+    const { tools, demo, nextTurn } = setup();
     await tools.lookupDns({ hostname: "app.opspilot-demo.test", type: "A" });
+    nextTurn();
     await tools.lookupDns({ hostname: "app.opspilot-demo.test", type: "A" });
     expect(demo.calls).toHaveLength(2);
   });

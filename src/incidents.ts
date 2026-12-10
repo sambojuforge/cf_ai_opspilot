@@ -102,6 +102,8 @@ export interface EvidenceInput {
   /** Bounded, cleaned observation as JSON; null when nothing was measured. */
   result: string | null;
   error: string | null;
+  /** The user message whose turn produced this evidence, set by the app. */
+  messageId: string | null;
 }
 
 export interface Evidence extends EvidenceInput {
@@ -133,10 +135,13 @@ export interface EvidenceRef {
 export interface Finding {
   at: number;
   summary: string;
+  /** Exact quote of the user's words; empty when the finding rests on diagnostic evidence only. */
   evidence: string;
   confidence: Confidence;
   /** Set by the app, never by the model; null for findings stored before references existed. */
   source: EvidenceRef | null;
+  /** Diagnostic evidence ids (EV-n) the finding cites, each checked by the app to exist in this incident. */
+  evidenceIds: string[];
 }
 
 /**
@@ -148,6 +153,8 @@ export interface TurnContext {
   evidenceSources(): EvidenceSource[];
   /** Text of the user's latest chat message. */
   latestUserMessage(): string;
+  /** Id of the user's latest chat message: the message that started this turn. */
+  latestUserMessageId(): string | null;
 }
 
 /** Summary kept in the session's directory (no description or findings). */
@@ -171,6 +178,8 @@ export interface IncidentStore {
   /** Stores a diagnostic run and returns its new evidence id. */
   addEvidence(evidence: EvidenceInput): string;
   recentEvidence(limit: number): Evidence[];
+  /** One evidence row by its id, or null when this incident has no such row. */
+  getEvidence(id: string): Evidence | null;
 }
 
 const INCIDENT_ID_PATTERN = /^inc-[0-9a-f]{16}$/;
@@ -299,11 +308,30 @@ export const UpdateStatusSchema = z.strictObject({
   reason: text(FIELD_LIMITS.reason)
 });
 
+/** Form of an evidence id the app assigns (EV-1, EV-2, ...). */
+export const EVIDENCE_ID_PATTERN = /^EV-[1-9][0-9]{0,8}$/;
+
+/** Most evidence ids one finding may cite. */
+export const MAX_FINDING_EVIDENCE_IDS = 5;
+
 export const RecordFindingSchema = z.strictObject({
   summary: text(FIELD_LIMITS.findingSummary),
-  evidence: text(FIELD_LIMITS.findingEvidence).describe(
-    "An exact, word-for-word quote from the user's chat messages that supports the finding."
-  ),
+  // An empty quote is allowed when the finding rests on evidenceIds only.
+  evidence: z
+    .string()
+    .trim()
+    .max(FIELD_LIMITS.findingEvidence)
+    .optional()
+    .describe(
+      "An exact, word-for-word quote from the user's chat messages that supports the finding."
+    ),
+  evidenceIds: z
+    .array(z.string().trim())
+    .max(MAX_FINDING_EVIDENCE_IDS)
+    .optional()
+    .describe(
+      "Ids of diagnostic results that support the finding, exactly as a tool returned them, such as EV-2."
+    ),
   confidence: z.enum(CONFIDENCES)
 });
 
@@ -466,25 +494,61 @@ export function toolHandlers(
       const now = clock();
       const charged = chargeToolCall(store, now);
       if ("error" in charged) return charged.error;
-      const source = findEvidenceSource(
-        parsed.data.evidence,
-        turn.evidenceSources()
-      );
-      if (!source) {
+      const quoteText = parsed.data.evidence ?? "";
+      const evidenceIds = [...new Set(parsed.data.evidenceIds ?? [])];
+      if (quoteText === "" && evidenceIds.length === 0) {
         return {
-          error: "evidence_not_found",
+          error: "evidence_missing",
           message:
-            "Not recorded. The evidence must quote, word for word, something the user wrote in this chat. The incident record does not count. Do not retry with other wording: tell the user what evidence you need and ask them for it."
+            "Not recorded. A finding needs support: an exact quote of the user's words in evidence, or the ids of diagnostic results (EV-n) in evidenceIds. If you have neither, ask the user or suggest a check instead."
         };
       }
-      const quote = normalize(parsed.data.evidence);
+
+      // Diagnostic evidence must exist in this incident and be a check that
+      // actually ran. Ids are checked against the app's own records, so a
+      // made-up or mistyped id can never support a finding.
+      const unknown = evidenceIds.filter(
+        (id) => !EVIDENCE_ID_PATTERN.test(id) || store.getEvidence(id) === null
+      );
+      if (unknown.length > 0) {
+        return {
+          error: "unknown_evidence",
+          unknown,
+          message: `Not recorded. This incident has no evidence with these ids: ${unknown.join(", ")}. Only cite evidence ids that a tool returned in this incident.`
+        };
+      }
+      const refused = evidenceIds.filter(
+        (id) => store.getEvidence(id)?.status === "rejected"
+      );
+      if (refused.length > 0) {
+        return {
+          error: "evidence_not_usable",
+          refused,
+          message: `Not recorded. ${refused.join(", ")} recorded a check that was refused and never ran, so it supports nothing.`
+        };
+      }
+
+      let source: EvidenceSource | null = null;
+      if (quoteText !== "") {
+        source = findEvidenceSource(quoteText, turn.evidenceSources());
+        if (!source) {
+          return {
+            error: "evidence_not_found",
+            message:
+              "Not recorded. The evidence must quote, word for word, something the user wrote in this chat. The incident record does not count. Do not retry with other wording: tell the user what evidence you need and ask them for it."
+          };
+        }
+      }
+
+      const quote = normalize(quoteText);
+      const ids = [...evidenceIds].sort().join(",");
       const duplicate = store
         .recentFindings(MAX_CONTEXT_ENTRIES)
         .some(
           (f) =>
-            f.source?.id === source.id &&
-            f.source.kind === source.kind &&
-            normalize(f.evidence) === quote
+            (f.source?.id ?? null) === (source?.id ?? null) &&
+            normalize(f.evidence) === quote &&
+            [...f.evidenceIds].sort().join(",") === ids
         );
       if (duplicate) {
         return {
@@ -495,16 +559,22 @@ export function toolHandlers(
       }
       store.addFinding({
         at: now,
-        ...parsed.data,
-        source: { kind: source.kind, id: source.id }
+        summary: parsed.data.summary,
+        evidence: quoteText,
+        confidence: parsed.data.confidence,
+        source: source ? { kind: source.kind, id: source.id } : null,
+        evidenceIds
       });
+      const cited =
+        evidenceIds.length > 0 ? ` [${evidenceIds.join(", ")}]` : "";
       store.addTimeline({
         at: now,
         author: "agent",
         kind: "finding",
-        text: `Finding (${parsed.data.confidence} confidence): ${parsed.data.summary}`
+        text: `Finding (${parsed.data.confidence} confidence): ${parsed.data.summary}${cited}`,
+        evidenceId: evidenceIds[0] ?? null
       });
-      return { recorded: true };
+      return { recorded: true, evidenceIds };
     },
 
     updateIncidentStatus(
@@ -591,7 +661,7 @@ export function incidentTools(
   return {
     recordFinding: tool({
       description:
-        "Record an investigation finding. The evidence must be an exact quote of something the user wrote in this chat; the incident record does not count, and anything else is rejected. Never invent evidence, and do not record guesses or the reported symptom as findings: if you have no evidence yet, ask the user instead. Do not call this for greetings or messages without new incident information.",
+        "Record an investigation finding. Support it with evidence (an exact quote of something the user wrote in this chat), evidenceIds (ids such as EV-2 that a diagnostic tool returned in this incident), or both. The incident record does not count, unknown or refused evidence ids are rejected, and anything else is rejected. Never invent evidence, and do not record guesses or the reported symptom as findings: if you have no evidence yet, ask the user instead. Do not call this for greetings or messages without new incident information.",
       inputSchema: RecordFindingSchema,
       execute: async (input) => handlers.recordFinding(input)
     }),

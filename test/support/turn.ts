@@ -12,6 +12,8 @@ export function turnOf(userMessages: string[]): TurnContext {
         id: `m${i + 1}`,
         text
       })),
-    latestUserMessage: () => userMessages.at(-1) ?? ""
+    latestUserMessage: () => userMessages.at(-1) ?? "",
+    latestUserMessageId: () =>
+      userMessages.length > 0 ? `m${userMessages.length}` : null
   };
 }

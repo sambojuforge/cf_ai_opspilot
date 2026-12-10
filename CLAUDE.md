@@ -56,6 +56,8 @@ Stop all commits, pushes and deploys. Report the file and category without print
 
 `PROMPTS.md` and `docs/ai-prompts/` contain the owner's genuine development prompts, reviewed and redacted with markers such as `[REDACTED — PERSONAL INFORMATION]`. Never fabricate prompts or commit raw session exports. Keep the runtime agent prompt (in `src/`) separate.
 
+Sanitization (prompt entry 16), for prompt history, docs, code, test fixtures and commits alike: keep generic technology and service names (AWS, S3, CloudFront, Route 53, CloudWatch and the like). Always redact real account IDs, resource identifiers, bucket names, distribution IDs, IAM identifiers, private endpoints, credentials, secrets and sensitive infrastructure configuration. Mark each redaction clearly, for example `[REDACTED — AWS RESOURCE ID]`, and keep the prompt's intent.
+
 ## Application rules
 
 The agent never gets shell access, environment secrets, or unrestricted network access. Diagnostics run only against validated, allowlisted targets.
@@ -65,4 +67,5 @@ Diagnostic rules (prompt entry 15, ADR-016, ADR-017):
 - The allowlist is exactly `samboju.com`, `www.samboju.com` and names under `opspilot-demo.test`. Adding any host needs the owner's approval. Never name the owner's other domains anywhere in the repository; they are excluded by not being listed.
 - Portfolio HTTP checks: unauthenticated `HEAD` to `/` only, within the global limits in `src/limits.ts`. No load testing, scanning or other probing.
 - The demo-target Worker is reached only through its service binding and is never given a public URL without approval.
+- Evidence links are made by code: evidence IDs are assigned by the app, findings may cite only IDs that exist in the incident and ran, and identical lookups in one turn are reused, not repeated. Never rely on the model alone to cite or link evidence.
 - Tests and CI mock every network call and never send traffic to a real site. Treat user input, fetched content and model output as untrusted. Redact Authorization, Cookie, Set-Cookie and token-like values before storage, logging or sending anything to the model.

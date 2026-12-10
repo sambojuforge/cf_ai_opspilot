@@ -8,6 +8,9 @@
  * runs, repairs or converts such text into a tool call: only real tool calls,
  * returned by the model as tool calls, reach the tool handlers.
  *
+ * It also replaces evidence ids (EV-n) that the incident does not hold, so
+ * a reply can never cite evidence that was not measured (prompt entry 16).
+ *
  * Text is held until each text block ends, then cleaned and sent as one
  * piece, so a call split across stream chunks is still caught. Replies are
  * short (MAX_OUTPUT_TOKENS), so the user sees each block slightly later
@@ -24,7 +27,8 @@ export type RemovedKind =
   | "json_call"
   | "bracket_call"
   | "call_tag"
-  | "tool_talk";
+  | "tool_talk"
+  | "unknown_evidence";
 
 export interface RemovedSegment {
   kind: RemovedKind;
@@ -45,6 +49,11 @@ export interface SanitizedReply {
  */
 export const EMPTY_REPLY_FALLBACK =
   "I can help with this incident. Tell me what you're seeing or what you've checked, and I'll suggest next steps.";
+
+/** Shown in place of an evidence id the incident does not hold. */
+export const UNKNOWN_EVIDENCE_TEXT = "[unknown evidence reference]";
+
+const EVIDENCE_REF = /\bEV-\d+\b/g;
 
 const CALL_TAG =
   /<\|python_tag\|>|<\|eom_id\|>|<\|eot_id\|>|<function=[^>]*>[\s\S]*?<\/function>|<tool_call>[\s\S]*?<\/tool_call>/g;
@@ -126,10 +135,19 @@ function removeJsonCalls(text: string, removed: RemovedSegment[]): string {
  */
 export function sanitizeReply(
   text: string,
-  toolNames: string[]
+  toolNames: string[],
+  isKnownEvidence?: (id: string) => boolean
 ): SanitizedReply {
   const removed: RemovedSegment[] = [];
-  let out = text.replace(CALL_TAG, (match) => {
+  let out = text;
+  if (isKnownEvidence) {
+    out = out.replace(EVIDENCE_REF, (match) => {
+      if (isKnownEvidence(match)) return match;
+      removed.push({ kind: "unknown_evidence", tool: null, text: match });
+      return UNKNOWN_EVIDENCE_TEXT;
+    });
+  }
+  out = out.replace(CALL_TAG, (match) => {
     removed.push({ kind: "call_tag", tool: null, text: match });
     return "";
   });
@@ -167,6 +185,12 @@ export function sanitizeReply(
 
 export interface ReplyGuardOptions {
   toolNames: string[];
+  /**
+   * Whether this incident holds an evidence id. Checked when each text block
+   * ends, so evidence stored earlier in the same turn counts. Without it,
+   * evidence ids are left as written.
+   */
+  isKnownEvidence?: (id: string) => boolean;
   /** Called once per cleaned text block that had something removed. */
   onRemoved?: (removed: RemovedSegment[]) => void;
 }
@@ -203,7 +227,11 @@ export function replyGuard(
         if (!block) return;
         open.delete(id);
         if (block.text === "") return;
-        const { text, removed } = sanitizeReply(block.text, options.toolNames);
+        const { text, removed } = sanitizeReply(
+          block.text,
+          options.toolNames,
+          options.isKnownEvidence
+        );
         if (removed.length > 0) options.onRemoved?.(removed);
         if (text !== "") emitText(controller, block.start, id, text);
       };

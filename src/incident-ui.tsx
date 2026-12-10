@@ -9,6 +9,11 @@ import type { IncidentSummary } from "./incidents";
 import {
   createErrorMessage,
   EMPTY_DRAFT,
+  EVIDENCE_BADGE,
+  evidenceKind,
+  evidenceSummary,
+  type EvidenceView,
+  measuredLabel,
   type IncidentDraft,
   SEVERITY_OPTIONS,
   STATUS_LABELS,
@@ -395,5 +400,146 @@ export function CreateIncidentForm({
         </Surface>
       </form>
     </div>
+  );
+}
+
+// ── Evidence (prompt entry 16) ────────────────────────────────────────
+
+/** A finding as getIncident returns it, with the evidence ids it cites. */
+export interface FindingView {
+  at: number;
+  summary: string;
+  evidence: string;
+  confidence: string;
+  evidenceIds: string[];
+}
+
+/** One evidence id as a small button; shows the evidence when clicked. */
+export function EvidenceChip({
+  id,
+  evidence,
+  onSelect
+}: {
+  id: string;
+  evidence: EvidenceView | undefined;
+  onSelect: (id: string) => void;
+}) {
+  const kind = evidence ? evidenceKind(evidence) : null;
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(id)}
+      title={
+        evidence
+          ? `${evidence.target}: ${kind}, ${measuredLabel(evidence.measuredAt)}`
+          : id
+      }
+      className="inline-flex items-center gap-1 rounded-md border border-kumo-line bg-kumo-base px-2 py-0.5 font-mono text-xs text-kumo-default hover:bg-kumo-elevated"
+    >
+      {id}
+      {kind && <span className="font-sans text-kumo-subtle">{kind}</span>}
+    </button>
+  );
+}
+
+/**
+ * The incident's evidence, as stored by the app: every diagnostic run,
+ * refused ones included, with its kind, time, origin and the message that
+ * triggered it, and the findings with the evidence each one cites.
+ */
+export function EvidencePanel({
+  evidence,
+  findings,
+  selectedId,
+  onSelect,
+  onClose
+}: {
+  evidence: EvidenceView[];
+  findings: FindingView[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onClose: () => void;
+}) {
+  const byId = new Map(evidence.map((e) => [e.id, e]));
+  return (
+    <aside
+      className="w-80 shrink-0 flex flex-col border-l border-kumo-line bg-kumo-base"
+      aria-label="Evidence"
+    >
+      <div className="flex items-center justify-between px-4 py-3 border-b border-kumo-line">
+        <h2 className="text-sm font-semibold text-kumo-default">Evidence</h2>
+        <Button variant="secondary" size="sm" onClick={onClose}>
+          Close
+        </Button>
+      </div>
+      <div className="flex-1 overflow-y-auto p-3 space-y-4">
+        <section className="space-y-2">
+          {evidence.length === 0 ? (
+            <Text size="sm" variant="secondary">
+              No diagnostics have run for this incident yet.
+            </Text>
+          ) : (
+            [...evidence].reverse().map((e) => {
+              const kind = evidenceKind(e);
+              return (
+                <Surface
+                  key={e.id}
+                  className={`rounded-lg px-3 py-2 ring ${
+                    e.id === selectedId ? "ring-kumo-brand" : "ring-kumo-line"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-xs font-semibold text-kumo-default">
+                      {e.id}
+                    </span>
+                    <Badge variant={EVIDENCE_BADGE[kind]}>{kind}</Badge>
+                    <Text size="xs" variant="secondary">
+                      {e.tool.toUpperCase()}
+                    </Text>
+                  </div>
+                  <div className="mt-1 break-all text-sm text-kumo-default">
+                    {e.target}
+                  </div>
+                  <div className="mt-1 break-words text-xs text-kumo-subtle">
+                    {evidenceSummary(e)}
+                  </div>
+                  <div className="mt-1 text-xs text-kumo-subtle">
+                    Measured {measuredLabel(e.measuredAt)}
+                    {e.durationMs !== null ? `, ${e.durationMs} ms` : ""} ·{" "}
+                    {e.origin === "local_dev" ? "local dev" : "Cloudflare"}
+                  </div>
+                </Surface>
+              );
+            })
+          )}
+        </section>
+        {findings.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-xs font-semibold uppercase text-kumo-subtle">
+              Findings
+            </h3>
+            {[...findings].reverse().map((f) => (
+              <Surface
+                key={`${f.at}-${f.summary}`}
+                className="rounded-lg px-3 py-2 ring ring-kumo-line"
+              >
+                <div className="text-sm text-kumo-default">{f.summary}</div>
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  <Badge variant="secondary">{f.confidence} confidence</Badge>
+                  {f.evidenceIds.map((id) => (
+                    <EvidenceChip
+                      key={id}
+                      id={id}
+                      evidence={byId.get(id)}
+                      onSelect={onSelect}
+                    />
+                  ))}
+                </div>
+              </Surface>
+            ))}
+          </section>
+        )}
+      </div>
+    </aside>
   );
 }

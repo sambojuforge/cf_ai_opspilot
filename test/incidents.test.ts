@@ -77,7 +77,7 @@ describe("incident records (SQLite)", () => {
         evidence: "the checkout page returns 502 errors",
         confidence: "high"
       })
-    ).toEqual({ recorded: true });
+    ).toEqual({ recorded: true, evidenceIds: [] });
     expect(
       tools.updateIncidentStatus({
         status: "identified",
@@ -262,6 +262,7 @@ describe("boundContext", () => {
       at: i,
       summary: `finding ${i}`,
       evidence: "v".repeat(900),
+      evidenceIds: [],
       confidence: "low" as const
     });
     const result = boundContext({
@@ -319,7 +320,7 @@ describe("finding evidence", () => {
         evidence: "returns NXDOMAIN",
         confidence: "high"
       })
-    ).toEqual({ recorded: true });
+    ).toEqual({ recorded: true, evidenceIds: [] });
     expect(store.recentFindings(10)[0]?.source).toEqual({
       kind: "user_message",
       id: "m2"
@@ -333,7 +334,10 @@ describe("finding evidence", () => {
       evidence: "the checkout page returns 502 errors",
       confidence: "high" as const
     };
-    expect(tools.recordFinding(finding)).toEqual({ recorded: true });
+    expect(tools.recordFinding(finding)).toEqual({
+      recorded: true,
+      evidenceIds: []
+    });
     expect(tools.recordFinding(finding)).toMatchObject({
       error: "duplicate_finding"
     });
@@ -387,7 +391,8 @@ describe("findings table migration", () => {
         summary: "s",
         evidence: "old evidence",
         confidence: "low",
-        source: null
+        source: null,
+        evidenceIds: []
       }
     ]);
   });

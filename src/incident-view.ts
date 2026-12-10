@@ -1,7 +1,7 @@
 /**
  * Pure helpers for the incident UI, kept out of React so they are unit-tested.
  */
-import type { IncidentInput, Severity, Status } from "./incidents";
+import type { Evidence, IncidentInput, Severity, Status } from "./incidents";
 import { FIELD_LIMITS } from "./limits";
 import type { UsageSummary } from "./usage";
 
@@ -122,3 +122,127 @@ export function usageView(usage: UsageSummary): {
     exhausted
   };
 }
+
+// ── Evidence (prompt entry 16) ────────────────────────────────────────
+
+/** Evidence as getIncident returns it. */
+export type EvidenceView = Pick<
+  Evidence,
+  | "id"
+  | "tool"
+  | "target"
+  | "status"
+  | "cached"
+  | "synthetic"
+  | "origin"
+  | "measuredAt"
+  | "durationMs"
+  | "result"
+  | "error"
+  | "messageId"
+>;
+
+export type EvidenceKindLabel =
+  | "Live"
+  | "Cached"
+  | "Synthetic"
+  | "Rejected"
+  | "Failed"
+  | "Timed out";
+
+/**
+ * The one label that says what kind of evidence this is. A refused, failed
+ * or timed-out check is labelled by its outcome; otherwise synthetic demo
+ * data, a cached result or a live measurement.
+ */
+export function evidenceKind(e: EvidenceView): EvidenceKindLabel {
+  if (e.status === "rejected") return "Rejected";
+  if (e.status === "timed_out") return "Timed out";
+  if (e.status === "failed") return "Failed";
+  if (e.synthetic) return "Synthetic";
+  return e.cached ? "Cached" : "Live";
+}
+
+interface StoredObservation {
+  rcode?: unknown;
+  records?: unknown;
+}
+
+/** A short, plain description of the result, for the evidence panel. */
+export function evidenceSummary(e: EvidenceView): string {
+  if (e.status === "rejected")
+    return `Not run: ${(e.error ?? "refused").replace(/_/g, " ")}.`;
+  if (e.status === "timed_out") return "No answer before the timeout.";
+  let parsed: StoredObservation | null = null;
+  try {
+    parsed = e.result ? (JSON.parse(e.result) as StoredObservation) : null;
+  } catch {
+    parsed = null;
+  }
+  if (e.status === "failed")
+    return `Failed: ${(e.error ?? "unknown error").replace(/_/g, " ")}.`;
+  const records: unknown[] = Array.isArray(parsed?.records)
+    ? parsed.records
+    : [];
+  const rcode = typeof parsed?.rcode === "string" ? parsed.rcode : "answered";
+  const data = records
+    .slice(0, 3)
+    .map((r) =>
+      typeof (r as { data?: unknown })?.data === "string"
+        ? (r as { data: string }).data
+        : ""
+    )
+    .filter(Boolean);
+  const more = records.length > data.length ? ", ..." : "";
+  return `${rcode}, ${records.length} record${records.length === 1 ? "" : "s"}${
+    data.length > 0 ? `: ${data.join(", ")}${more}` : ""
+  }`;
+}
+
+/** Measurement time in UTC, or a dash when nothing was measured. */
+export function measuredLabel(measuredAt: number | null): string {
+  if (measuredAt === null) return "not measured";
+  return `${new Date(measuredAt).toISOString().slice(0, 19).replace("T", " ")} UTC`;
+}
+
+const EVIDENCE_ID = /^EV-[1-9][0-9]{0,8}$/;
+
+/**
+ * The evidence ids a message's tool results carry, in order and without
+ * repeats. Read from the app's own tool outputs, never from the model's
+ * reply text, so the association does not depend on the model citing ids.
+ */
+export function messageEvidenceIds(
+  parts: readonly { type: string; state?: string; output?: unknown }[]
+): string[] {
+  const ids: string[] = [];
+  for (const part of parts) {
+    if (!part.type.startsWith("tool-") || part.state !== "output-available")
+      continue;
+    const output = part.output as
+      | { evidenceId?: unknown; evidenceIds?: unknown }
+      | null
+      | undefined;
+    const found = [
+      output?.evidenceId,
+      ...(Array.isArray(output?.evidenceIds) ? output.evidenceIds : [])
+    ];
+    for (const id of found)
+      if (typeof id === "string" && EVIDENCE_ID.test(id) && !ids.includes(id))
+        ids.push(id);
+  }
+  return ids;
+}
+
+/** Badge colour for each evidence kind (Kumo badge variants). */
+export const EVIDENCE_BADGE: Record<
+  EvidenceKindLabel,
+  "success" | "info" | "warning" | "error" | "secondary" | "outline"
+> = {
+  Live: "success",
+  Cached: "info",
+  Synthetic: "outline",
+  Rejected: "secondary",
+  Failed: "error",
+  "Timed out": "warning"
+};

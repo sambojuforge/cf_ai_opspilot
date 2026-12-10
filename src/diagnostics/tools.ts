@@ -60,6 +60,8 @@ export interface DiagnosticDeps {
   session: SessionDiagnosticsLimit;
   dns: { portfolio: DnsTransport; demo: DnsTransport };
   origin: RequestOrigin;
+  /** The id of the user message this turn answers, stored with the evidence. */
+  messageId: string | null;
 }
 
 type ToolResult = Record<string, unknown>;
@@ -194,12 +196,13 @@ export function diagnosticHandlers(deps: DiagnosticDeps) {
   const { store } = deps;
 
   function addEvidence(
-    fields: Omit<EvidenceInput, "at" | "origin" | "tool">
+    fields: Omit<EvidenceInput, "at" | "origin" | "tool" | "messageId">
   ): string {
     return store.addEvidence({
       at: deps.clock(),
       tool: "dns",
       origin: deps.origin,
+      messageId: deps.messageId,
       ...fields
     });
   }
@@ -254,64 +257,88 @@ export function diagnosticHandlers(deps: DiagnosticDeps) {
     return dnsToolResult(evidenceId, observation, cached);
   }
 
+  async function lookup(
+    host: ReturnType<typeof checkHost>,
+    target: string,
+    type: z.infer<typeof LookupDnsSchema>["type"]
+  ): Promise<ToolResult> {
+    const charged = chargeToolCall(store, deps.clock());
+    if ("error" in charged) return charged.error;
+    if (!host.ok) return refuse(target, host.reason);
+
+    const now = deps.clock();
+    const cacheKey = `dns:${host.host}:${type}`;
+    if (host.scope === "portfolio") {
+      const hit = await deps.global.cached(cacheKey, now);
+      const observation = hit ? parseCached(hit.value) : null;
+      if (observation) {
+        const refusal = deps.budget.startCheck("dns");
+        if (refusal) return refuse(host.host, refusal);
+        return record(observation, true);
+      }
+    }
+
+    const turnRefusal = deps.budget.startCheck("dns");
+    if (turnRefusal) return refuse(host.host, turnRefusal);
+    if (!deps.budget.takeSubrequest())
+      return refuse(host.host, "turn_subrequest_budget");
+    const sessionRefusal = counterRefusal(await deps.session.admit(now));
+    if (sessionRefusal) return refuse(host.host, sessionRefusal);
+    const globalRefusal = counterRefusal(await deps.global.admit(false, now));
+    if (globalRefusal) return refuse(host.host, globalRefusal);
+
+    store.addTimeline({
+      at: now,
+      author: "agent",
+      kind: "diagnostic_started",
+      text: `DNS ${type} lookup of ${host.host} started.`
+    });
+    const transport =
+      host.scope === "portfolio" ? deps.dns.portfolio : deps.dns.demo;
+    const observation = await queryDns(host.host, type, transport, deps.nowMs);
+    // Timeouts are not cached, so the next check measures again.
+    if (host.scope === "portfolio" && observation.outcome !== "timed_out")
+      await deps.global.store(cacheKey, JSON.stringify(observation), now);
+    return record(observation, false);
+  }
+
   return {
     async lookupDns(
       input: z.infer<typeof LookupDnsSchema>
     ): Promise<ToolResult> {
       const parsed = LookupDnsSchema.safeParse(input);
       if (!parsed.success) return { error: "invalid_input" };
-      const charged = chargeToolCall(store, deps.clock());
-      if ("error" in charged) return charged.error;
 
       const { type } = parsed.data;
       const host = checkHost(parsed.data.hostname);
-      if (!host.ok)
-        return refuse(cleanUntrusted(parsed.data.hostname, 254), host.reason);
+      const target = host.ok
+        ? host.host
+        : cleanUntrusted(parsed.data.hostname, 254);
+      // The same lookup again in this turn returns the first result: no new
+      // request, evidence record or timeline entry (prompt entry 16).
+      const turnKey = `dns:${host.ok ? "ok" : "refused"}:${target}:${type}`;
 
       return deps.budget.serial(async () => {
-        const now = deps.clock();
-        const cacheKey = `dns:${host.host}:${type}`;
-        if (host.scope === "portfolio") {
-          const hit = await deps.global.cached(cacheKey, now);
-          const observation = hit ? parseCached(hit.value) : null;
-          if (observation) {
-            const refusal = deps.budget.startCheck("dns");
-            if (refusal) return refuse(host.host, refusal);
-            return record(observation, true);
-          }
-        }
-
-        const turnRefusal = deps.budget.startCheck("dns");
-        if (turnRefusal) return refuse(host.host, turnRefusal);
-        if (!deps.budget.takeSubrequest())
-          return refuse(host.host, "turn_subrequest_budget");
-        const sessionRefusal = counterRefusal(await deps.session.admit(now));
-        if (sessionRefusal) return refuse(host.host, sessionRefusal);
-        const globalRefusal = counterRefusal(
-          await deps.global.admit(false, now)
-        );
-        if (globalRefusal) return refuse(host.host, globalRefusal);
-
-        store.addTimeline({
-          at: now,
-          author: "agent",
-          kind: "diagnostic_started",
-          text: `DNS ${type} lookup of ${host.host} started.`
-        });
-        const transport =
-          host.scope === "portfolio" ? deps.dns.portfolio : deps.dns.demo;
-        const observation = await queryDns(
-          host.host,
-          type,
-          transport,
-          deps.nowMs
-        );
-        // Timeouts are not cached, so the next check measures again.
-        if (host.scope === "portfolio" && observation.outcome !== "timed_out")
-          await deps.global.store(cacheKey, JSON.stringify(observation), now);
-        return record(observation, false);
+        const earlier = deps.budget.recall(turnKey);
+        if (earlier) return reused(earlier);
+        const result = await lookup(host, target, type);
+        deps.budget.remember(turnKey, result);
+        return result;
       });
     }
+  };
+}
+
+/**
+ * A repeated lookup gets the earlier result unchanged (same evidence id,
+ * measurement time and live, cached or synthetic flags), marked as reused.
+ */
+function reused(earlier: ToolResult): ToolResult {
+  return {
+    ...earlier,
+    reusedInTurn: true,
+    duplicateNote:
+      "Same lookup as earlier in this message: this is that result again, not a new measurement. Do not repeat this lookup."
   };
 }
 

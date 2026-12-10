@@ -24,7 +24,8 @@ const EVIDENCE = {
   measuredAt: NOW * 1000,
   durationMs: 12,
   result: '{"rcode":"NOERROR"}',
-  error: null
+  error: null,
+  messageId: "m1"
 };
 
 describe("evidence storage", () => {
@@ -91,6 +92,33 @@ describe("evidence storage", () => {
         synthetic: false
       }
     ]);
+  });
+
+  it("finds one evidence record by id, and nothing for unknown or malformed ids", () => {
+    const store = new SqlIncidentStore(memorySql());
+    store.addEvidence(EVIDENCE);
+    expect(store.getEvidence("EV-1")).toEqual({ ...EVIDENCE, id: "EV-1" });
+    for (const id of ["EV-2", "EV-0", "ev-1", "EV-1 OR 1=1", "1"])
+      expect(store.getEvidence(id)).toBeNull();
+  });
+
+  it("adds the message column to an evidence table created before it existed", () => {
+    const sql = memorySql();
+    sql.exec(`CREATE TABLE evidence (
+      seq INTEGER PRIMARY KEY AUTOINCREMENT,
+      at INTEGER NOT NULL, tool TEXT NOT NULL, target TEXT NOT NULL,
+      status TEXT NOT NULL, cached INTEGER NOT NULL, synthetic INTEGER NOT NULL,
+      origin TEXT NOT NULL, measured_at INTEGER, duration_ms INTEGER,
+      result TEXT, error TEXT)`);
+    sql.exec(
+      "INSERT INTO evidence (at, tool, target, status, cached, synthetic, origin) VALUES (?, 'dns', 'old A', 'succeeded', 0, 0, 'local_dev')",
+      NOW
+    );
+    const store = new SqlIncidentStore(sql);
+    new SqlIncidentStore(sql);
+    expect(store.getEvidence("EV-1")?.messageId).toBeNull();
+    expect(store.addEvidence(EVIDENCE)).toBe("EV-2");
+    expect(store.getEvidence("EV-2")?.messageId).toBe("m1");
   });
 
   it("deletes evidence with the rest of the incident", () => {

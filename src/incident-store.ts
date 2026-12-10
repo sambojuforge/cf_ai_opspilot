@@ -51,6 +51,8 @@ export class SqlIncidentStore implements IncidentStore {
     addColumn(sql, "findings", "source_id TEXT");
     // Phase 3: diagnostic evidence, and the evidence a timeline event refers to.
     addColumn(sql, "timeline", "evidence_id TEXT");
+    // Diagnostic evidence ids a finding cites, as a JSON array.
+    addColumn(sql, "findings", "evidence_ids TEXT");
     sql.exec(`CREATE TABLE IF NOT EXISTS evidence (
       seq INTEGER PRIMARY KEY AUTOINCREMENT,
       at INTEGER NOT NULL,
@@ -65,6 +67,7 @@ export class SqlIncidentStore implements IncidentStore {
       result TEXT,
       error TEXT
     )`);
+    addColumn(sql, "evidence", "message_id TEXT");
   }
 
   get(): Incident | null {
@@ -147,20 +150,21 @@ export class SqlIncidentStore implements IncidentStore {
 
   addFinding(f: Finding): void {
     this.sql.exec(
-      "INSERT INTO findings (at, summary, evidence, confidence, source_kind, source_id) VALUES (?, ?, ?, ?, ?, ?)",
+      "INSERT INTO findings (at, summary, evidence, confidence, source_kind, source_id, evidence_ids) VALUES (?, ?, ?, ?, ?, ?, ?)",
       f.at,
       f.summary,
       f.evidence,
       f.confidence,
       f.source?.kind ?? null,
-      f.source?.id ?? null
+      f.source?.id ?? null,
+      JSON.stringify(f.evidenceIds)
     );
   }
 
   recentFindings(limit: number): Finding[] {
     return this.sql
       .exec<Row>(
-        "SELECT at, summary, evidence, confidence, source_kind, source_id FROM findings ORDER BY seq DESC LIMIT ?",
+        "SELECT at, summary, evidence, confidence, source_kind, source_id, evidence_ids FROM findings ORDER BY seq DESC LIMIT ?",
         limit
       )
       .toArray()
@@ -176,15 +180,16 @@ export class SqlIncidentStore implements IncidentStore {
             : {
                 kind: String(r.source_kind) as EvidenceKind,
                 id: String(r.source_id)
-              }
+              },
+        evidenceIds: parseIds(r.evidence_ids)
       }));
   }
 
   addEvidence(e: EvidenceInput): string {
     this.sql.exec(
       `INSERT INTO evidence (at, tool, target, status, cached, synthetic, origin,
-        measured_at, duration_ms, result, error)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        measured_at, duration_ms, result, error, message_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       e.at,
       e.tool,
       e.target,
@@ -195,7 +200,8 @@ export class SqlIncidentStore implements IncidentStore {
       e.measuredAt,
       e.durationMs,
       e.result,
-      e.error
+      e.error,
+      e.messageId
     );
     const seq = Number(
       this.sql.exec<Row>("SELECT MAX(seq) AS seq FROM evidence").one().seq
@@ -208,20 +214,16 @@ export class SqlIncidentStore implements IncidentStore {
       .exec<Row>("SELECT * FROM evidence ORDER BY seq DESC LIMIT ?", limit)
       .toArray()
       .reverse()
-      .map((r) => ({
-        id: `EV-${Number(r.seq)}`,
-        at: Number(r.at),
-        tool: String(r.tool) as Evidence["tool"],
-        target: String(r.target),
-        status: String(r.status) as Evidence["status"],
-        cached: Number(r.cached) === 1,
-        synthetic: Number(r.synthetic) === 1,
-        origin: String(r.origin) as Evidence["origin"],
-        measuredAt: r.measured_at === null ? null : Number(r.measured_at),
-        durationMs: r.duration_ms === null ? null : Number(r.duration_ms),
-        result: r.result === null ? null : String(r.result),
-        error: r.error === null ? null : String(r.error)
-      }));
+      .map(evidenceFromRow);
+  }
+
+  getEvidence(id: string): Evidence | null {
+    const match = /^EV-([1-9][0-9]{0,8})$/.exec(id);
+    if (!match) return null;
+    const row = this.sql
+      .exec<Row>("SELECT * FROM evidence WHERE seq = ?", Number(match[1]))
+      .toArray()[0];
+    return row ? evidenceFromRow(row) : null;
   }
 
   /** Removes all incident content at once (used before the agent is destroyed). */
@@ -230,6 +232,40 @@ export class SqlIncidentStore implements IncidentStore {
     this.sql.exec("DELETE FROM timeline");
     this.sql.exec("DELETE FROM findings");
     this.sql.exec("DELETE FROM evidence");
+  }
+}
+
+function evidenceFromRow(r: Row): Evidence {
+  return {
+    id: `EV-${Number(r.seq)}`,
+    at: Number(r.at),
+    tool: String(r.tool) as Evidence["tool"],
+    target: String(r.target),
+    status: String(r.status) as Evidence["status"],
+    cached: Number(r.cached) === 1,
+    synthetic: Number(r.synthetic) === 1,
+    origin: String(r.origin) as Evidence["origin"],
+    measuredAt: r.measured_at === null ? null : Number(r.measured_at),
+    durationMs: r.duration_ms === null ? null : Number(r.duration_ms),
+    result: r.result === null ? null : String(r.result),
+    error: r.error === null ? null : String(r.error),
+    messageId:
+      r.message_id === null || r.message_id === undefined
+        ? null
+        : String(r.message_id)
+  };
+}
+
+/** Evidence ids stored as a JSON array; anything else reads as none. */
+function parseIds(value: SqlStorageValue | undefined): string[] {
+  if (typeof value !== "string") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === "string")
+      : [];
+  } catch {
+    return [];
   }
 }
 

@@ -16,6 +16,7 @@ export class TurnBudget {
   private subrequests = 0;
   private readonly checks: Record<DiagnosticTool, number> = { dns: 0, http: 0 };
   private queue: Promise<unknown> = Promise.resolve();
+  private readonly results = new Map<string, Record<string, unknown>>();
 
   constructor(
     private readonly limits: {
@@ -50,6 +51,19 @@ export class TurnBudget {
 
   get subrequestsUsed(): number {
     return this.subrequests;
+  }
+
+  /**
+   * The result an identical diagnostic already returned in this turn, if any
+   * (prompt entry 16). Keys are built by the app from the normalized target,
+   * never by the model.
+   */
+  recall(key: string): Record<string, unknown> | undefined {
+    return this.results.get(key);
+  }
+
+  remember(key: string, result: Record<string, unknown>): void {
+    if (!this.results.has(key)) this.results.set(key, result);
   }
 
   /** Runs diagnostics strictly one after another, in call order. */
