@@ -5,7 +5,7 @@
 | Date | 2026-12-10, 2:16 AM US Central |
 | Phase | 3 to 7 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | None needed. |
+| Redactions | The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). |
 
 **Context:** All work that needed no inference was done and pushed. The Phase 3 evaluation was waiting for the daily free Neuron allowance to reset. The owner upgraded the account to Workers Paid and set spending limits.
 

@@ -78,5 +78,10 @@ export function evalBudget(
  * against the paid allowance (an estimate: the dashboard is authoritative).
  */
 export function paidNeurons(usedTodayBefore: number, spent: number): number {
-  return Math.max(0, Math.round(usedTodayBefore + spent - DAILY_FREE_NEURONS));
+  // Never more than the run spent: usage before the run was already billed
+  // (or free) whatever this run does.
+  return Math.min(
+    Math.round(spent),
+    Math.max(0, Math.round(usedTodayBefore + spent - DAILY_FREE_NEURONS))
+  );
 }

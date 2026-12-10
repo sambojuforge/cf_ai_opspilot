@@ -5,7 +5,7 @@
 | Date | 2026-12-09 |
 | Phase | 3, SRE diagnostics |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | The owner's unpublished business domain (three mentions), as [REDACTED — PERSONAL DOMAIN]. Link formatting added by the chat app removed. |
+| Redactions | The owner's unpublished business domain (three mentions), as [REDACTED — PERSONAL DOMAIN]. Link formatting added by the chat app removed. The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). |
 
 **Context:** Claude wrote a Phase 3 plan (DNS and HTTP diagnostic tools, evidence, findings categories, timeline) with three decisions: D1, reach the demo-target Worker through a local service binding; D2, allow read-only HTTP checks of samboju.com and www.samboju.com; D3, a limit of 24 diagnostic subrequests per turn and other diagnostic limits. The owner approved all three with the requirements below.
 

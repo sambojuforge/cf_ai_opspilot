@@ -12,7 +12,10 @@ import { memorySql } from "./support/sqlite";
 import {
   GLOBAL_DAILY_NEURONS,
   GLOBAL_MONTHLY_NEURONS,
-  SESSION_DAILY_NEURONS
+  MAX_STEPS,
+  SESSION_DAILY_MESSAGES,
+  SESSION_DAILY_NEURONS,
+  TURN_NEURONS
 } from "../src/limits";
 
 // 2026-12-09T12:00:00Z
@@ -162,7 +165,11 @@ describe("SqlUsageStore monthly limit (global ledger)", () => {
   it("the app's monthly budget is at most $1 of Workers AI", () => {
     expect((GLOBAL_MONTHLY_NEURONS / 1_000) * 0.011).toBeLessThanOrEqual(1);
     expect(GLOBAL_DAILY_NEURONS).toBe(7_000);
-    expect(SESSION_DAILY_NEURONS).toBe(2_000);
+    // Public-demo limits (prompt entry 22).
+    expect(SESSION_DAILY_NEURONS).toBe(1_000);
+    expect(SESSION_DAILY_MESSAGES).toBe(10);
+    expect(TURN_NEURONS).toBe(1_000);
+    expect(MAX_STEPS).toBe(4);
   });
 });
 

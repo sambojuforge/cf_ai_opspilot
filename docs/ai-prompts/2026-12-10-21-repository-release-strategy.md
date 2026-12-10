@@ -5,7 +5,7 @@
 | Date | 2026-12-10, 2:45 AM US Central |
 | Phase | 4 to 7 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | None needed. |
+| Redactions | The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). |
 
 **Context:** Phase 3 had passed its evaluation and the safeguards from entry 20 were committed. Phase 4 commit 3 (AI narrative and runbooks) was being built. The owner changed the release from a public deployment to a repository reviewers run themselves.
 

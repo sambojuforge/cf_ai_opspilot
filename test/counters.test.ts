@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  GLOBAL_INCIDENT_RULES,
   globalRules,
+  SESSION_DRAFT_RULES,
   SESSION_RULES,
   SqlDiagnosticCounters
 } from "../src/diagnostics/counters";
-import { DIAGNOSTIC_LIMITS } from "../src/limits";
+import { DIAGNOSTIC_LIMITS, GLOBAL_DAILY_INCIDENTS } from "../src/limits";
 import { memorySql } from "./support/sqlite";
 
 // 2027-01-15T10:00:00Z, well inside a UTC day.
@@ -77,5 +79,28 @@ describe("diagnostic counters", () => {
     });
     expect(counters.cached("dns:samboju.com:A", NOON + ttl, ttl)).toBeNull();
     expect(counters.cached("dns:samboju.com:AAAA", NOON, ttl)).toBeNull();
+  });
+});
+
+describe("global daily incident cap (prompt entry 22)", () => {
+  it("refuses new incidents past the daily cap, for every session alike", () => {
+    const counters = new SqlDiagnosticCounters(memorySql());
+    const day = Date.UTC(2026, 11, 10, 12) / 1000;
+    for (let i = 0; i < GLOBAL_DAILY_INCIDENTS; i++)
+      expect(counters.admit(GLOBAL_INCIDENT_RULES, day + i).ok).toBe(true);
+    expect(counters.admit(GLOBAL_INCIDENT_RULES, day + 400)).toMatchObject({
+      ok: false,
+      scope: "global_incident"
+    });
+    // A new UTC day starts a new count.
+    expect(counters.admit(GLOBAL_INCIDENT_RULES, day + 86_400).ok).toBe(true);
+  });
+
+  it("counts AI drafts per session per day", () => {
+    const counters = new SqlDiagnosticCounters(memorySql());
+    const day = Date.UTC(2026, 11, 10, 12) / 1000;
+    for (let i = 0; i < 3; i++)
+      expect(counters.admit(SESSION_DRAFT_RULES, day + i).ok).toBe(true);
+    expect(counters.admit(SESSION_DRAFT_RULES, day + 10).ok).toBe(false);
   });
 });

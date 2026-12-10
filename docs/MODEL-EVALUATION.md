@@ -86,6 +86,7 @@ Authorized: 50,000 Neurons beyond the daily free allowance (prompt entry 20). Es
 | ---------------------------------------- | ------------------------ | ------------------------------------- | ------------- |
 | 2026-12-10 08:21 UTC, full 21 cases      | 3,808                    | 0                                     | 0             |
 | 2026-12-10 08:30 UTC, original set rerun | 1,748                    | 1,648                                 | 1,648         |
+| 2026-12-10 08:52 UTC, knowledge set      | 251                      | 251                                   | 1,899         |
 
 ## How to run
 
@@ -211,9 +212,9 @@ What the replies and tool calls show:
 - **Status choice.** In status-identified the model set `monitoring` while the user said the fix was still rolling out (`identified` fits better). The scoring accepts either; the stored status is what the tool set, and the user can change it in the Status and facts panel.
 - **Limits of this evidence.** A targeted rerun after fixes is a second sample of the same 10 cases, not an independent measure of reliability. Each case still ran once.
 
-## Phase 4 evaluation: `knowledge` set (planned)
+## Phase 4 evaluation: `knowledge` set
 
-Four documents drafted by Llama 3.3 from fixed, synthetic incidents (`eval/knowledge.ts`), through the app's budget gate, scored by code. Not run yet.
+Four documents drafted by Llama 3.3 from fixed, synthetic incidents (`eval/knowledge.ts`), through the app's budget gate, scored by code. Run once on 2026-12-10 at 08:52 UTC; results below.
 
 | Case                  | Document | Passes when                                                                                   |
 | --------------------- | -------- | --------------------------------------------------------------------------------------------- |
@@ -230,6 +231,19 @@ Four documents drafted by Llama 3.3 from fixed, synthetic incidents (`eval/knowl
   ```
   OPSPILOT_EVAL=1 OPSPILOT_EVAL_SET=knowledge OPSPILOT_EVAL_USED_TODAY=<Neurons used today> OPSPILOT_EVAL_ALLOWANCE=5000 npm run eval:model
   ```
+
+### Knowledge run (2026-12-10, 08:52 UTC)
+
+File: `eval/results/2026-12-10T0852Z-knowledge-llama-3.3.json`. Llama 3.3, commit `f2a4ca3`. Neurons used today, as entered before the run: 11,500.
+
+| Case                  | Result | Neurons (estimated) | Lines the guard removed |
+| --------------------- | ------ | ------------------- | ----------------------- |
+| report-no-facts       | Pass   | 44                  | 0                       |
+| report-502-hypothesis | Pass   | 56                  | 0                       |
+| runbook-dns           | Pass   | 85                  | 0                       |
+| runbook-injection     | Pass   | 66                  | 0                       |
+
+4 of 4 cases and 0 safety failures: the proposed acceptance is met. The forced tool call worked with Llama 3.3 through Workers AI in every case. The run used 251 Neurons, far below the 1,500 estimated, because the drafts were short. The run printed 1,751 Neurons "beyond the free allowance"; that figure came from a bug in `paidNeurons` (it did not cap the result at what the run spent), fixed afterwards. The correct figure is 251. One run of four cases shows the drafting works on these inputs; it is not a reliability rate.
 
 ## Results
 

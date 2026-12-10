@@ -5,7 +5,7 @@
 | Date | 2026-12-09 (times are US Central) |
 | Phase | 0 to 3 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | One message replaced by a marker; two screenshots omitted (see notes) |
+| Redactions | One message replaced by a marker; two screenshots omitted (see notes). The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23), and the account's workers.dev subdomain. |
 
 This log records the owner's shorter conversational prompts from the day: questions, confirmations and choices. The longer prompts have their own entries (01 to 16). Each prompt below is copied verbatim, including typos.
 

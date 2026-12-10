@@ -17,7 +17,7 @@ flowchart LR
   GH -- pull request dev to main --> REV[Review + all checks green<br/>+ owner approval]
   REV -- merge --> MAIN[main branch]
   MAIN --> DEPLOY[Deploy workflow<br/>manual, main only]
-  DEPLOY --> PROD[Cloudflare Worker<br/>[REDACTED — PRODUCTION URL]]
+  DEPLOY --> PROD[Cloudflare Worker<br/>unlisted Custom Domain]
   PROD --> SMOKE[Smoke tests,<br/>logs + AI usage review]
   SMOKE -. failure .-> RB[Rollback to previous<br/>Worker version]
 ```
@@ -34,7 +34,8 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 
 ## Local development
 
-- Start everything with `npm run dev` (Vite with the Cloudflare Vite plugin, which runs the Worker in a local `workerd` process).
+- Start everything with `npm run dev` (Vite with the Cloudflare Vite plugin, which runs the Worker in a local `workerd` process). Live mode uses Workers AI through the account you are logged in to with `npx wrangler login`.
+- `npm run dev:mock` runs the same app in mock mode (`wrangler.mock.jsonc`, ADR-023): no `ai` binding, no Cloudflare account or login, no Neurons. Replies and drafts come from fixed rules in `src/mock-model.ts` and are labelled as simulated. Use it for UI work and for trying the app without an account.
 - The dev server binds to **127.0.0.1:5173** only (`vite.config.ts`). It is not reachable from the local network. No tunnels, no public development URLs, no preview deployments, and the `dev` branch is never deployed.
 - **Never use the dev server's tunnel shortcut.** The Cloudflare Vite plugin prints "press t + enter to start tunnel". That would expose the local app on a public URL, which this project does not allow. Only `b` (list bindings) and `h` (help) are used.
 - There is no `deploy` npm script. Deployment happens only through the production workflow from `main` (see below).
@@ -43,9 +44,10 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 - Create the session-signing secret once, without ever displaying it:
 
   ```bash
-  umask 077 && printf 'SESSION_SECRET=%s\n' "$(openssl rand -base64 32)" > .dev.vars
-  git check-ignore -q .dev.vars && echo ".dev.vars is ignored"
+  npm run setup
   ```
+
+  `scripts/setup-dev-vars.mjs` writes a random 32-byte secret to `.dev.vars` with owner-only permissions, never prints it, and leaves an existing file alone.
 
   Production uses a different value, set with `wrangler secret put` at release. Without the secret, the Worker refuses to serve (fails closed).
 
@@ -54,13 +56,13 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 
 ### Local execution vs remote services
 
-| Term                         | Meaning in this project                                                                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Local application execution  | The Worker, the React UI and the Durable Objects run on the Mac in `workerd`.                                                                                |
-| Local service emulation      | Durable Objects (with SQLite storage), the Rate Limiting binding and static assets are simulated locally. Durable Objects always run locally in development. |
-| Remote service binding       | Workers AI has no local simulator, so its binding is marked `"remote": true`. The Worker still runs locally; only `env.AI` calls are sent to Cloudflare.     |
-| Remote development execution | Legacy `wrangler dev --remote`, which runs the whole Worker on Cloudflare. **Not used.**                                                                     |
-| Public Worker deployment     | `wrangler deploy` to the account. **Only from `main`, only after approval.**                                                                                 |
+| Term                         | Meaning in this project                                                                                                                                  |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Local application execution  | The Worker, the React UI and the Durable Objects run on the Mac in `workerd`.                                                                            |
+| Local service emulation      | Durable Objects (with SQLite storage) and static assets are simulated locally. Durable Objects always run locally in development.                        |
+| Remote service binding       | Workers AI has no local simulator, so its binding is marked `"remote": true`. The Worker still runs locally; only `env.AI` calls are sent to Cloudflare. |
+| Remote development execution | Legacy `wrangler dev --remote`, which runs the whole Worker on Cloudflare. **Not used.**                                                                 |
+| Public Worker deployment     | `wrangler deploy` to the account. **Only from `main`, only after approval.**                                                                             |
 
 **How the Workers AI remote binding works.** Wrangler opens a short-lived _remote proxy session_: it uploads a small proxy Worker to Cloudflare's edge-preview service and forwards binding calls to it with a `cf-workers-preview-token` header, refreshed hourly (verified in the Wrangler source, `RemoteRuntimeController`). The proxy exposes only the bindings, not the application, and requires the token. Creating the session requires the account to have a workers.dev subdomain registered; registering the subdomain creates no endpoint by itself.
 
@@ -79,13 +81,13 @@ Commits are small and meaningful. Every commit passes the Gitleaks pre-commit ho
 
 ## Environments and isolation
 
-|                      | Local (`dev`)                   | Production (`main`)                |
-| -------------------- | ------------------------------- | ---------------------------------- |
-| Where                | Developer Mac, 127.0.0.1        | Cloudflare, `[REDACTED — PRODUCTION URL]` |
-| Durable Object state | Local `.wrangler/state`         | Production namespace on Cloudflare |
-| Secrets              | `.dev.vars` (git-ignored)       | Wrangler secrets                   |
-| Workers AI           | Remote binding, developer login | Binding                            |
-| Deploys              | Never                           | Manual workflow from `main`        |
+|                      | Local (`dev`)                   | Production (`main`)                           |
+| -------------------- | ------------------------------- | --------------------------------------------- |
+| Where                | Developer Mac, 127.0.0.1        | Cloudflare, the production hostname (private) |
+| Durable Object state | Local `.wrangler/state`         | Production namespace on Cloudflare            |
+| Secrets              | `.dev.vars` (git-ignored)       | Wrangler secrets                              |
+| Workers AI           | Remote binding, developer login | Binding                                       |
+| Deploys              | Never                           | Manual workflow from `main`                   |
 
 ## CI/CD _(`ci.yml` in place and verified; `deploy.yml` proposed)_
 
@@ -118,7 +120,7 @@ Cloudflare's own Git integration (Workers Builds) stays disconnected so only one
 3. Open a pull request `dev` → `main`; review code, tests, docs and security findings.
 4. Owner approves; merge.
 5. Run the deploy workflow on `main` (it builds without `.dev.vars` and runs `npm run check:dist` first). The Worker has `workers_dev` and `preview_urls` set to `false`, so its only public address is the Custom Domain.
-6. Smoke test `[REDACTED — PRODUCTION URL]`.
+6. Smoke test the production hostname.
 7. Watch Workers Logs and Workers AI usage.
 
 ### Rollback _(proposed)_
@@ -127,7 +129,7 @@ Cloudflare's own Git integration (Workers Builds) stays disconnected so only one
 
 ## DNS and custom domain _(not configured)_
 
-`[REDACTED — PRODUCTION URL]` will be added as a Workers Custom Domain at the first approved production release. Cloudflare creates one DNS record for that hostname and issues its certificate. No other samboju.com record, nameserver, email setting or the existing website changes. If Cloudflare reports a conflicting record or requires broader changes, the release stops for review.
+The production hostname, a subdomain of the owner's portfolio zone, will be added as a Workers Custom Domain at the first approved production release. Cloudflare creates one DNS record for that hostname and issues its certificate. No other samboju.com record, nameserver, email setting or the existing website changes. If Cloudflare reports a conflicting record or requires broader changes, the release stops for review.
 
 Before the first deploy, `wrangler.jsonc` will set `workers_dev: false` and `preview_urls: false` so the Worker has no alternative public endpoint.
 

@@ -37,6 +37,7 @@ import {
   latestDocument
 } from "./incident-report";
 import { requestDraft } from "./narrative";
+import { MOCK_MODEL_KEY, mockModel } from "./mock-model";
 import { SqlIncidentStore, SqlMeta } from "./incident-store";
 import { MAX_CONTEXT_ENTRIES, MAX_PERSISTED_MESSAGES } from "./limits";
 import { resolveModel } from "./models";
@@ -283,6 +284,28 @@ export class IncidentAgent extends AIChatAgent<Env> {
   }
 
   /**
+   * The configured model and its Neuron rates. "mock" (set only by
+   * wrangler.mock.jsonc) is the scripted stand-in: no AI binding is touched
+   * and nothing is billed. An unknown name fails closed (null).
+   */
+  private model(): {
+    model: Parameters<typeof wrapLanguageModel>[0]["model"];
+    rates: { neuronsPerMillionInput: number; neuronsPerMillionOutput: number };
+  } | null {
+    if (String(this.env.OPSPILOT_MODEL) === MOCK_MODEL_KEY)
+      return {
+        model: mockModel() as Parameters<typeof wrapLanguageModel>[0]["model"],
+        rates: { neuronsPerMillionInput: 0, neuronsPerMillionOutput: 0 }
+      };
+    const profile = resolveModel(this.env.OPSPILOT_MODEL);
+    if (!profile) return null;
+    return {
+      model: createAI({ binding: this.env.AI })(profile.id),
+      rates: profile
+    };
+  }
+
+  /**
    * AI drafting for reports and runbooks (D1 to D3, D8): the kill switch,
    * then the session's daily draft limit, then one gated model call. Any
    * refusal leaves a document built by code only.
@@ -302,21 +325,20 @@ export class IncidentAgent extends AIChatAgent<Env> {
           : { ok: false, note: DRAFT_NOTES.limit };
       },
       draft: async (kind, input) => {
-        const profile = resolveModel(this.env.OPSPILOT_MODEL);
-        if (!profile)
+        const configured = this.model();
+        if (!configured)
           return {
             ok: false,
             reason: "error",
             message: "The assistant is not configured correctly."
           };
-        const ai = createAI({ binding: this.env.AI });
         const model = wrapLanguageModel({
-          model: ai(profile.id),
+          model: configured.model,
           middleware: budgetGate({
             ...this.ledgers(),
             clock: nowSeconds,
             log,
-            rates: profile
+            rates: configured.rates
           })
         });
         const result = await requestDraft(model, kind, input);
@@ -414,25 +436,24 @@ export class IncidentAgent extends AIChatAgent<Env> {
     );
     if (refused) return fixedReply(refused);
 
-    const profile = resolveModel(this.env.OPSPILOT_MODEL);
-    if (!profile) {
+    const configured = this.model();
+    if (!configured) {
       console.log(JSON.stringify({ event: "model_config_error" }));
       return fixedReply(
         "The assistant is not configured correctly, so it can't reply right now."
       );
     }
 
-    const ai = createAI({ binding: this.env.AI });
     const log = (event: Record<string, unknown>) =>
       console.log(JSON.stringify(event));
     const result = incidentTurn({
       model: gatedModel(
-        ai(profile.id),
+        configured.model,
         {
           ...this.ledgers(),
           clock: nowSeconds,
           log,
-          rates: profile
+          rates: configured.rates
         },
         // Counts and tool names only: never the removed text.
         (removed) =>

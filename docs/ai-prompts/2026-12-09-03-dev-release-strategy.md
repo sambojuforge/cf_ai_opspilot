@@ -5,7 +5,7 @@
 | Date | 2026-12-09 |
 | Phase | 1, Foundation |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | None needed |
+| Redactions | The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). |
 
 ## Prompt (verbatim)
 

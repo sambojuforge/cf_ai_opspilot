@@ -37,6 +37,7 @@ import {
 import { FIELD_LIMITS } from "./limits";
 import type { IncidentReport } from "./report";
 import type { Runbook } from "./runbook";
+import { SIMULATED_DEMO_PATH } from "./simulated-demo-steps";
 import {
   documentToJson,
   reportFileName,
@@ -169,6 +170,14 @@ function UsageMeter({ usage }: { usage: UsageSummary | null }) {
   const view = usageView(usage);
   return (
     <div className="space-y-1.5" aria-live="polite">
+      {usage.mock && (
+        <div className="rounded-md border border-kumo-warning px-2 py-1.5">
+          <Text size="xs">
+            Mock mode: AI replies and drafts are simulated by fixed rules. No AI
+            model is called and no Neurons are used.
+          </Text>
+        </div>
+      )}
       <Text size="xs" variant="secondary">
         {view.messages}
       </Text>
@@ -182,7 +191,23 @@ function UsageMeter({ usage }: { usage: UsageSummary | null }) {
           <Text size="xs">{view.exhausted} Resets at 00:00 UTC.</Text>
         </div>
       )}
+      {usage.aiPaused && (
+        <div className="flex items-start gap-1.5 text-kumo-warning">
+          <WarningCircleIcon size={14} className="mt-0.5 shrink-0" />
+          <Text size="xs">Live AI is paused by the operator.</Text>
+        </div>
+      )}
+      {(view.exhausted || usage.aiPaused) && <SimulatedDemoLink />}
     </div>
+  );
+}
+
+/** Link to the client-side simulated demo (ADR-023). */
+export function SimulatedDemoLink() {
+  return (
+    <a className="block text-xs underline" href={SIMULATED_DEMO_PATH}>
+      View the simulated demo (recorded, no AI)
+    </a>
   );
 }
 

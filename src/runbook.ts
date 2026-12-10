@@ -60,8 +60,13 @@ export interface RunbookInput {
 
 /** Hostname as stored by the diagnostic tools, or null if it is anything else. */
 function safeHost(target: string): string | null {
-  const host = target
-    .replace(/^[A-Z]+\s+/, "")
+  // Stored targets look like "HEAD https://host/" or "host A".
+  const token =
+    target
+      .trim()
+      .split(/\s+/)
+      .find((t) => /[a-z0-9]\.[a-z]/i.test(t)) ?? "";
+  const host = token
     .replace(/^https?:\/\//, "")
     .replace(/\/.*$/, "")
     .toLowerCase();

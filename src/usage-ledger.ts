@@ -11,6 +11,7 @@
 import { Agent } from "agents";
 import {
   type CounterAdmission,
+  GLOBAL_INCIDENT_RULES,
   globalRules,
   SqlDiagnosticCounters
 } from "./diagnostics/counters";
@@ -44,6 +45,11 @@ export class UsageLedger extends Agent<Env> {
   }
 
   /** Counts one diagnostic against the global (and portfolio HTTP) limits. */
+  /** Counts one new incident against the app's daily limit. */
+  admitIncident(now: number): CounterAdmission {
+    return this.counters.admit(GLOBAL_INCIDENT_RULES, now);
+  }
+
   admitDiagnostic(portfolioHttp: boolean, now: number): CounterAdmission {
     return this.counters.admit(globalRules(portfolioHttp), now);
   }

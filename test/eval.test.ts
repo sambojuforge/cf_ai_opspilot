@@ -51,6 +51,8 @@ describe("evaluation budget", () => {
   it("estimates the Neurons beyond the free allowance", () => {
     expect(paidNeurons(9_000, 2_500)).toBe(1_500);
     expect(paidNeurons(1_000, 2_500)).toBe(0);
+    // Already past the free allowance: only what this run spent is paid.
+    expect(paidNeurons(11_500, 251)).toBe(251);
   });
 
   it("only knows the two candidate models", () => {

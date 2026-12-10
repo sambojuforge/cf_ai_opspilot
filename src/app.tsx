@@ -19,6 +19,7 @@ import {
   type FindingView,
   ReportPanel,
   IncidentSidebar,
+  SimulatedDemoLink,
   useIncidents,
   useUsage
 } from "./incident-ui";
@@ -888,12 +889,18 @@ export default function App() {
   }, [refreshIncidents, refreshUsage]);
 
   if (maintenance) {
-    return <div className={centered}>{MAINTENANCE_REPLY}</div>;
+    return (
+      <div className={`${centered} flex-col gap-2`}>
+        <div>{MAINTENANCE_REPLY}</div>
+        <SimulatedDemoLink />
+      </div>
+    );
   }
   if (failed || incidents.failed) {
     return (
-      <div className={centered}>
-        OpsPilot AI is unavailable right now. Please try again later.
+      <div className={`${centered} flex-col gap-2`}>
+        <div>OpsPilot AI is unavailable right now. Please try again later.</div>
+        <SimulatedDemoLink />
       </div>
     );
   }

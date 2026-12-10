@@ -1,4 +1,5 @@
 import { getAgentByName, routeAgentRequest } from "agents";
+import { MOCK_MODEL_KEY } from "./mock-model";
 import {
   agentName,
   authorizeAgent,
@@ -27,6 +28,7 @@ import {
 } from "./session";
 import { GLOBAL_LEDGER_NAME } from "./usage-ledger";
 import {
+  allowsAI,
   allowsDynamic,
   MAINTENANCE_RETRY_AFTER_SECONDS,
   opsMode
@@ -47,7 +49,10 @@ const MAX_BODY_BYTES = 8_192;
 
 const JSON_HEADERS = {
   "Content-Type": "application/json",
-  "Cache-Control": "no-store"
+  "Cache-Control": "no-store",
+  // The app is unlisted (prompt entry 23); static assets get the same header
+  // from public/_headers.
+  "X-Robots-Tag": "noindex, nofollow"
 };
 
 function deny(status: number, error: string): Response {
@@ -200,6 +205,11 @@ async function handleIncidents(
       if (!parsed.success) return deny(400, "invalid_input");
       const id = newIncidentId();
       const now = Math.floor(Date.now() / 1000);
+      // The app-wide daily cap on new incidents, before anything is created.
+      const admitted = await (
+        await getAgentByName(env.UsageLedger, GLOBAL_LEDGER_NAME)
+      ).admitIncident(now);
+      if (!admitted.ok) return deny(429, "daily_incident_limit");
       const endsAt = sessionEndsAt(session);
       const added = await directory.add(
         {
@@ -262,7 +272,9 @@ async function usageSummary(
     sessionNeuronsPerDay: SESSION_DAILY_NEURONS,
     demoNeuronsLeft,
     demoNeuronsPerDay: GLOBAL_DAILY_NEURONS,
-    resetsAt: nextUtcMidnight(now)
+    resetsAt: nextUtcMidnight(now),
+    mock: String(env.OPSPILOT_MODEL) === MOCK_MODEL_KEY,
+    aiPaused: !allowsAI(opsMode(env.OPSPILOT_MODE))
   };
 }
 

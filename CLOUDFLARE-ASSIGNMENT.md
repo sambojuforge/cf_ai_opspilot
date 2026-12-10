@@ -24,17 +24,17 @@ The project applies reliability practices to an investigation tool and to the to
 - **Failure as a designed path.** Budgets, rate limits and timeouts end in a plain message, not an error page. Each limit is a named refusal that the model and the user see. Failed checks are kept as failed evidence.
 - **Testing against failure.** A synthetic demo Worker reproduces errors, timeouts, redirect loops, DNS failures and prompt injection, so every failure mode can be reproduced without touching a real system.
 - **Measured, not assumed.** The model was chosen by a scored evaluation with safety cases. Guardrails were added for the failures that evaluation found, and the limits of a single run are documented.
-- **Cost as a reliability concern.** The app runs on the Workers Free plan, and its daily Neuron budget is enforced below the platform allowance ([COSTS](docs/COSTS.md)).
+- **Cost as a reliability concern.** Every model call reserves from per-reply, per-session, daily and monthly budgets before it runs, and fails closed. A kill switch pauses AI or the whole app, and a client-side simulated demo takes over when live AI is unavailable ([COSTS](docs/COSTS.md), ADR-021, ADR-023).
 
 ## Implemented vs. not yet built
 
-**Implemented and tested locally:** everything in the table above. That includes DNS and HTTP diagnostics with evidence, finding categories, user-owned facts and status, reports built by code with Markdown and JSON export, retention and deletion, and budgets. There are 338 unit tests with a mocked model, and CI runs on every push.
+**Implemented and tested locally:** everything in the table above. That includes DNS and HTTP diagnostics with evidence, finding categories, user-owned facts and status, reports built by code with Markdown and JSON export, retention and deletion, and budgets. That also includes AI-drafted report narratives and runbooks checked by code, mock mode for running without a Cloudflare account, and the client-side simulated demo. There are 397 unit tests with a mocked model, and CI runs on every push.
 
 **Not yet done:**
 
-| Item                                                  | Status                                                                        |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Phase 3 live evaluation with diagnostics (21 cases)   | Passed 2026-12-10 (original set after a targeted rerun); see MODEL-EVALUATION |
-| AI-written report narrative and runbook               | Built (ADR-022); the `knowledge` evaluation and Scenario G are pending        |
-| Production deployment at `[REDACTED — PRODUCTION URL]`       | Phase 6, only with the owner's approval                                       |
-| Runbook editing, a guided demo, Workflows, AI Gateway | After submission (Phase 7 or later)                                           |
+| Item                                                  | Status                                                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Phase 3 live evaluation with diagnostics (21 cases)   | Passed 2026-12-10 (original set after a targeted rerun); see MODEL-EVALUATION            |
+| AI-written report narrative and runbook               | Built (ADR-022); the `knowledge` evaluation passed 4 of 4 on 2026-12-10                  |
+| Unlisted production deployment (URL shared privately) | After the [release gates](docs/reviews/RELEASE-GATES.md), only with the owner's approval |
+| Runbook editing, a guided demo, Workflows, AI Gateway | After submission (Phase 7 or later)                                                      |

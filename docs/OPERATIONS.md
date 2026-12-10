@@ -19,33 +19,34 @@ No separate monitoring service is used (ADR-011).
 
 Every limit ends in a plain message. None is an error page.
 
-| Limit                   | Value                                                                                | What the user sees                                                                      |
-| ----------------------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
-| Message rate            | 1 message every 3 seconds, 20 a day per session                                      | "Please wait N seconds…" or "You've reached this session's daily message limit…"        |
-| Per-reply Neurons       | 1,000                                                                                | "I've reached the usage limit for a single reply…"                                      |
-| Session Neurons         | 2,000 a day                                                                          | "You've reached this session's daily AI usage limit…"                                   |
-| Global Neurons          | 7,000 a day                                                                          | "The demo has reached its daily AI usage limit for everyone…"                           |
-| Monthly Neurons         | 90,000 per UTC month for the whole app                                               | "The demo has reached its monthly AI usage limit…" Everything except chat keeps working |
-| Input size              | 6,000 estimated tokens. Older messages are dropped first                             | Only when even the latest message doesn't fit: "This conversation is too long…"         |
-| Diagnostics per message | 3 DNS lookups, 2 HTTP checks, 24 requests, 20 seconds                                | The model is told "Not checked: …" and answers with the evidence it has                 |
-| Diagnostics per day     | 40 per session, 1,000 for the app, and 10 an hour or 50 a day for the portfolio site | Same, with the matching reason                                                          |
-| Incidents               | 20 per session, 30 tool calls per incident                                           | A form error, or a tool refusal                                                         |
-| Reports                 | One every 10 seconds per incident, newest 5 kept                                     | "A report was just generated. Wait a few seconds…"                                      |
+| Limit                   | Value                                                                                 | What the user sees                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Message rate            | 1 message every 3 seconds, 10 a day per session                                       | "Please wait N seconds…" or "You've reached this session's daily message limit…"        |
+| Per-reply Neurons       | 1,000                                                                                 | "I've reached the usage limit for a single reply…"                                      |
+| Session Neurons         | 1,000 a day                                                                           | "You've reached this session's daily AI usage limit…"                                   |
+| Global Neurons          | 7,000 a day                                                                           | "The demo has reached its daily AI usage limit for everyone…"                           |
+| Monthly Neurons         | 90,000 per UTC month for the whole app                                                | "The demo has reached its monthly AI usage limit…" Everything except chat keeps working |
+| Input size              | 6,000 estimated tokens. Older messages are dropped first                              | Only when even the latest message doesn't fit: "This conversation is too long…"         |
+| Diagnostics per message | 3 DNS lookups, 2 HTTP checks, 24 requests, 20 seconds                                 | The model is told "Not checked: …" and answers with the evidence it has                 |
+| Diagnostics per day     | 40 per session, 1,000 for the app, and 10 an hour or 50 a day for the portfolio site  | Same, with the matching reason                                                          |
+| Incidents               | 20 per session, 300 new incidents a day for the whole app, 30 tool calls per incident | A form error, or a tool refusal                                                         |
+| AI drafts               | 3 per session per day for reports and runbooks together                               | The document is built by code only, with a note saying why                              |
+| Reports                 | One every 10 seconds per incident, newest 5 kept                                      | "A report was just generated. Wait a few seconds…"                                      |
 
 All values are in `src/limits.ts` and [COSTS.md](COSTS.md).
 
 ## Common failures
 
-| Symptom                                          | Likely cause                                                                                     | What to do                                                                                                                                                                    |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Chat says the daily AI limit is reached          | The session or global Neuron budget is used up                                                   | Wait for 00:00 UTC. Reports, facts and status still work, because they use no AI. Don't raise the caps: they keep the app within the Free plan                                |
-| Chat says the assistant is not configured        | `OPSPILOT_MODEL` is wrong                                                                        | Set it to a key in `src/models.ts` in `wrangler.jsonc`. Evaluate before changing models ([MODEL-EVALUATION](MODEL-EVALUATION.md))                                             |
-| A reply stops partway or the chat shows an error | A Workers AI error or timeout                                                                    | Send the message again. An error before the stream starts keeps its worst-case reservation, so a failure is never undercounted. Check Workers AI status if it keeps happening |
-| A reply contains a tool call written as text     | The model wrote JSON instead of calling a tool                                                   | The reply guard removes it, and the `reply_cleaned` event counts it. If it rises, rerun the evaluation                                                                        |
-| A diagnostic shows `Failed` or `Timed out`       | The target or resolver is slow or down, or the 3-second (DNS) or 5-second (HTTP) timeout was hit | Expected for the demo `timeout` scenario. For the portfolio, check the site itself. Failed checks stay as evidence                                                            |
-| Every check says "Not checked: limit reached"    | The hourly, daily or per-message cap was hit                                                     | Wait for the window to pass. Cached portfolio results (5 minutes) are reused and labelled cached                                                                              |
-| "Connected" never shows, or the app returns 403  | The session cookie is missing or expired, or the origin doesn't match                            | Reload. Locally, use Chrome on `http://127.0.0.1:5173`: Safari drops the `Secure` cookie on plain HTTP (ADR-013, prompt entry 10)                                             |
-| An incident disappeared                          | It was idle for 7 days, the session reached 30 days, or it was deleted                           | Expected ([DATA-RETENTION](DATA-RETENTION.md)). Deleted data is not recoverable through the app                                                                               |
+| Symptom                                          | Likely cause                                                                                     | What to do                                                                                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chat says the daily AI limit is reached          | The session or global Neuron budget is used up                                                   | Wait for 00:00 UTC. Reports, facts and status still work, because they use no AI. Don't raise the caps without the owner's approval: they keep Workers AI within about $1 a month |
+| Chat says the assistant is not configured        | `OPSPILOT_MODEL` is wrong                                                                        | Set it to a key in `src/models.ts` in `wrangler.jsonc`. Evaluate before changing models ([MODEL-EVALUATION](MODEL-EVALUATION.md))                                                 |
+| A reply stops partway or the chat shows an error | A Workers AI error or timeout                                                                    | Send the message again. An error before the stream starts keeps its worst-case reservation, so a failure is never undercounted. Check Workers AI status if it keeps happening     |
+| A reply contains a tool call written as text     | The model wrote JSON instead of calling a tool                                                   | The reply guard removes it, and the `reply_cleaned` event counts it. If it rises, rerun the evaluation                                                                            |
+| A diagnostic shows `Failed` or `Timed out`       | The target or resolver is slow or down, or the 3-second (DNS) or 5-second (HTTP) timeout was hit | Expected for the demo `timeout` scenario. For the portfolio, check the site itself. Failed checks stay as evidence                                                                |
+| Every check says "Not checked: limit reached"    | The hourly, daily or per-message cap was hit                                                     | Wait for the window to pass. Cached portfolio results (5 minutes) are reused and labelled cached                                                                                  |
+| "Connected" never shows, or the app returns 403  | The session cookie is missing or expired, or the origin doesn't match                            | Reload. Locally, use Chrome on `http://127.0.0.1:5173`: Safari drops the `Secure` cookie on plain HTTP (ADR-013, prompt entry 10)                                                 |
+| An incident disappeared                          | It was idle for 7 days, the session reached 30 days, or it was deleted                           | Expected ([DATA-RETENTION](DATA-RETENTION.md)). Deleted data is not recoverable through the app                                                                                   |
 
 ## Kill switch
 
@@ -61,11 +62,28 @@ The operating mode is the Worker variable `OPSPILOT_MODE` (`src/ops-mode.ts`, AD
 **Emergency shutdown** _(at release)_:
 
 1. In the Cloudflare dashboard, open Workers & Pages, then `cloudflare-opspilot-ai`, then Settings, then Variables and Secrets. Set `OPSPILOT_MODE` to `AI_PAUSED` or `MAINTENANCE`, then save and deploy. This deploys the new setting without a code build. Durable Objects restart on the new version, which closes open WebSockets.
-2. Check it: `curl -sI [REDACTED — PRODUCTION URL]/api/session` should return `503` in maintenance.
+2. Check it: `curl -sI https://<production-hostname>/api/session` should return `503` in maintenance.
 3. If the Worker itself must stop serving, remove the Custom Domain under Settings, then Domains & Routes. Removing it changes the domain's DNS record, so it is an owner action. The Worker has no `workers.dev` or preview URL, so it then has no public address.
-4. Last resort: the Workers and Durable Objects spending limits ($1 each, automatic blocking) stop all invocations once reached.
+4. To return to the previous code, `npx wrangler rollback` (or Deployments in the dashboard). To stop serving entirely, `npx wrangler delete` removes the Worker; Durable Object data is then lost, so use it only if the data must go too.
+5. Last resort: the Workers and Durable Objects spending limits ($1 each, automatic blocking) stop all invocations once reached.
+
+**Suspected credential compromise:** revoke the GitHub deploy token and any Cloudflare API token at once, rotate `SESSION_SECRET` with `wrangler secret put` (this signs everyone out), review the account's audit log and Workers AI usage, then redeploy from `main`. **Reviewing usage:** Workers & Pages metrics, the Workers AI usage graph, and Billing for the month to date.
+
+Operations already sent (a model call in progress, a diagnostic request) can't be cancelled by any of these steps and may still be charged. The simulated demo is a static asset; whether static assets keep serving after the Workers spending limit blocks usage is not documented, so the recorded demo and local mock mode are the fallbacks that don't depend on the account.
+
+Steps 3 to 5 are Cloudflare-level controls that work even if the app's own checks failed. While the app is paused or in maintenance, visitors are offered the simulated demo at `/demo`, which is served from static assets and never reaches the Worker (ADR-023).
 
 **Recovery:** find the cause in Workers Logs and the Workers AI usage graph. Fix it on `dev`, then release through the normal process. Set `OPSPILOT_MODE` back to `NORMAL`. Keep `wrangler.jsonc` at `NORMAL`, because a deploy from the repository sets the variable to the value in that file. During an incident, deploy only after deciding the mode.
+
+## Residual financial risks
+
+These remain after every control above, and are accepted for the public app:
+
+- **Workers AI has no Cloudflare-side spending limit.** The app's own monthly ledger (90,000 Neurons, about $0.99) is the enforced cap, and account budget alerts only notify. A bug in the ledger could let usage pass the cap until someone notices the alerts or the usage graph.
+- **Settlement can overshoot.** A model call that uses more than its reservation is charged in full, so a day or month can end slightly above its cap. The per-reply cap of 1,000 Neurons bounds each overshoot.
+- **Evaluations share the account.** Evaluation runs use the account's Workers AI usage outside the app's ledger, within the owner's separate 50,000-Neuron allowance.
+- **Request floods.** Static assets are free, but Worker and Durable Object requests are billed past the included amounts. The $1 spending limits block further usage, which also takes the app offline until the next cycle. The proposed WAF rule and Bot Fight Mode reduce this (ADR-023).
+- **Daily denial of service.** Many sessions can use up the day's shared AI budget or the 300 new incidents. The wallet is safe, but live AI is unavailable to everyone until 00:00 UTC.
 
 ## Storage failures
 

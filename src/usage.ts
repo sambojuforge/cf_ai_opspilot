@@ -279,6 +279,10 @@ export interface UsageSummary {
   demoNeuronsPerDay: number;
   /** ISO time of the next 00:00 UTC, when every budget resets. */
   resetsAt: string;
+  /** True in mock mode: replies are simulated and no Neurons are used. */
+  mock?: boolean;
+  /** True when the kill switch has paused AI (OPSPILOT_MODE=AI_PAUSED). */
+  aiPaused?: boolean;
 }
 
 export function nextUtcMidnight(now: number): string {

@@ -78,6 +78,8 @@ export function createErrorMessage(code: string | undefined): string {
   switch (code) {
     case "incident_limit":
       return "You have reached the limit of 20 incidents. Delete one to create another.";
+    case "daily_incident_limit":
+      return "The demo has reached its daily limit of new incidents for everyone. It resets at 00:00 UTC; your existing incidents stay available.";
     case "invalid_input":
       return "Some fields are missing or too long.";
     default:

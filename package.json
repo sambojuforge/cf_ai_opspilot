@@ -13,7 +13,9 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "setup": "node scripts/setup-dev-vars.mjs",
     "dev": "vite dev",
+    "dev:mock": "vite dev --mode mock",
     "start": "vite dev",
     "build": "vite build",
     "types": "wrangler types env.d.ts",

@@ -96,14 +96,21 @@ export const GLOBAL_DAILY_NEURONS = 7_000;
  */
 export const GLOBAL_MONTHLY_NEURONS = 90_000;
 
+/**
+ * New incidents across all sessions per UTC day (prompt entry 22). Each
+ * incident is a Durable Object with its own storage; this caps what a flood
+ * of new anonymous sessions can create, whatever its source.
+ */
+export const GLOBAL_DAILY_INCIDENTS = 300;
+
 /** Neurons one session may use per UTC day. */
-export const SESSION_DAILY_NEURONS = 2_000;
+export const SESSION_DAILY_NEURONS = 1_000;
 
 /** Neurons one chat turn (all of its model calls) may use. */
 export const TURN_NEURONS = 1_000;
 
 /** Chat messages one session may send per UTC day. */
-export const SESSION_DAILY_MESSAGES = 20;
+export const SESSION_DAILY_MESSAGES = 10;
 
 /** Shortest gap between two chat messages from one session, in seconds. */
 export const MIN_SECONDS_BETWEEN_MESSAGES = 3;
