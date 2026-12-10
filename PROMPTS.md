@@ -46,6 +46,7 @@ Cloudflare's assignment asks for the actual AI prompt history. This file indexes
 | 2026-12-10 | [29: Reconsider one repository](docs/ai-prompts/2026-12-10-29-reconsider-one-repository.md)                                             | 6     | Added                                                                     |
 | 2026-12-10 | [30: Final two-repository strategy](docs/ai-prompts/2026-12-10-30-two-repository-strategy.md)                                           | 6     | Added; three hostnames redacted                                           |
 | 2026-12-10 | [31: No demo video](docs/ai-prompts/2026-12-10-31-no-demo-video.md)                                                                     | 6     | Added                                                                     |
+| 2026-12-10 | [32: Approve publishing the public repository](docs/ai-prompts/2026-12-10-32-publish-approval.md)                                     | 6     | Added                                                                     |
 | 2026-12-09 | [Short prompts log](docs/ai-prompts/2026-12-09-short-prompts.md)                                                                        | 0–2   | Added; one message redacted, screenshots omitted; production URL redacted |
 | 2026-12-10 | [Short prompts log](docs/ai-prompts/2026-12-10-short-prompts.md)                                                                        | 3     | Added                                                                     |
 

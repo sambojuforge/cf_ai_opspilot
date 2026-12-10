@@ -5,7 +5,7 @@
 | Date            | 2026-12-10                                                                                                              |
 | Commit reviewed | `ef71b33` on `dev` (26 commits, 152 tracked files)                                                                      |
 | Required by     | Security policy: a written review before any change of repository visibility                                            |
-| Result          | **Not ready yet.** Everything in the tree passes, but one finding in the history (F1) needs the owner's decision first. |
+| Result          | F1 to F7 resolved; see the updates below. The public repository is `cf_ai_opspilot`; this repository stays private. |
 
 The repository is private. This review changes nothing. Making it public needs the owner's explicit approval.
 
@@ -81,6 +81,26 @@ Decision (final in prompt entry 30, after a single-repository alternative was co
 What the public repository receives: only the `main` and `dev` branches of the rewritten history (F1 and F6 already applied), pushed with explicit refspecs. No other refs, no tags, no pull-request refs, no secrets, no environments. Commit authors, dates, messages, co-author lines and order are kept. The `Claude-Session:` trailers are removed from commit messages in the public copy only: they link to private development sessions that reviewers cannot open, add nothing a reviewer can check, and identify internal sessions; the AI co-author lines and the full sanitized prompt history (PROMPTS.md) carry the attribution. The private repository keeps the original trailers. Removing them changes the public commit IDs; the README says so.
 
 Deployment from the public repository is impossible by configuration: `deploy.yml` runs only in the private repository (repository guard), and the public repository has no secrets. CI there runs with read-only permissions on pushes and pull requests, with no `pull_request_target`. Later public releases follow the export steps in [DEVELOPMENT-WORKFLOW](../DEVELOPMENT-WORKFLOW.md#public-release-export); nothing synchronizes automatically.
+
+## Verification of the public repository (2026-12-10)
+
+Export: `main` and `dev` only, 44 commits, built with `git filter-repo` from the private `main` (`80a70d9`, after pull request 6) and `dev`. Both branch trees are byte-identical to the private ones. Commit authors, dates, the merge graph and every message line are unchanged except the removed `Claude-Session:` lines; all 20 AI co-author lines are kept.
+
+| Check | Result |
+| --- | --- |
+| Repository | `sambojuforge/cf_ai_opspilot`, created new (not a fork), private, wiki off, description only, no homepage |
+| Refs pushed | `main` and `dev` with explicit refspecs; no tags, no releases |
+| Restricted names and session links, all commits and messages | 0 matches |
+| Hosting details | No cloud hostnames, bucket names or origin addresses; IPs are documentation ranges, public resolvers and one fake test fixture |
+| Gitleaks, full history | No leaks |
+| Format, lint, types; tests; build | Pass; 400 tests; build passes |
+| Mock run from the export, no account | Page and session answer 200; no inference |
+| Secrets, variables, environments | None |
+| Actions | Default workflow permissions read-only; cannot approve pull requests; CI on `main` passed |
+| Deploy workflow in the public repository | Started by hand once: job skipped by the repository guard |
+| Production | Unchanged and answering (no deploy, no setting changed) |
+
+Dependabot opened three pull requests in the new repository right after the push. They are new commits on the sanitized `dev` (dependency bumps), not transferred history.
 
 ## Before changing visibility
 
