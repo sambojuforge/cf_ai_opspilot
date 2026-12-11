@@ -5,11 +5,11 @@
 | Date | 2026-12-10, 2:51 AM US Central |
 | Phase | 4 to 7 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | The production URL, which is shared only with the recruiting team (prompt entry 23). |
+| Redactions | The production URL, which is shared only with the recruiting team (prompt entry 23). Added 2026-12-11: personal monthly cost targets, as [REDACTED — PERSONAL FINANCIAL TARGET]. |
 
 **Context:** Six minutes after entry 21, which had replaced the public deployment with a repository reviewers run themselves. Phase 4 commit 3 was ready to commit and mock mode was being built. The owner amended entry 21 to keep a controlled public deployment as well.
 
-## Prompt (verbatim)
+## Prompt (verbatim, with documented redactions)
 
 OpsPilot AI — Production Deployment Strategy Update
 I have reconsidered our previous decision regarding public deployment.
@@ -36,7 +36,7 @@ Implement or verify the following production safeguards:
 * Maximum 10 messages per session per day.
 * Maximum 1,000 Neurons per turn.
 * Maximum four model steps per turn.
-* Conservative monthly AI spending target: $1.
+* Conservative monthly AI spending target: [REDACTED — PERSONAL FINANCIAL TARGET].
 * Atomic global budget reservation and reconciliation.
 * Concurrency protection and fail-closed behavior.
 * Protection against repeated anonymous session creation and distributed abuse.
@@ -68,13 +68,13 @@ Preserve the previously proposed operating modes:
 Ensure that the kill switch is securely controlled, persistent and enforced across all relevant execution paths, including existing WebSocket connections.
 Document an independent Cloudflare-level emergency shutdown procedure in case application-level controls fail.
 5. Financial protection
-Our overall Cloudflare monthly expenditure target remains $10:
+Our overall Cloudflare monthly expenditure target remains [REDACTED — PERSONAL FINANCIAL TARGET]:
 
-* Workers Paid subscription: $5.
-* Workers usage: $1.
-* Durable Objects usage: $1.
-* Workers AI usage: $1.
-* Contingency reserve: $2.
+* Workers Paid subscription: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Workers usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Durable Objects usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Workers AI usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Contingency reserve: [REDACTED — PERSONAL FINANCIAL TARGET].
 
 The previously configured Cloudflare spending controls and account-wide budget alerts remain unchanged.
 Recognize that these controls are not guaranteed absolute billing caps. Document residual financial risks, metering delays, enforcement limitations and emergency response procedures.
@@ -104,6 +104,12 @@ If public deployment introduces significant delays or unresolved financial risks
 Continue working on the dev branch and keep the repository private until final approval.
 Do not merge into main, modify DNS, deploy to production, expose public endpoints or make the repository public without my explicit approval.
 Please acknowledge this amendment, incorporate it into the existing implementation plan and continue the authorized development work.
+
+## Editorial notes (added 2026-12-11)
+
+- The safeguards above were proposed requirements at this point, not verified implementation. What was built and verified is recorded in `docs/reviews/RELEASE-GATES.md` and `SECURITY.md`.
+- Later decisions: entries 23 and 24 made the deployment unlisted (shared directly, not advertised); entry 26 deferred edge rate limiting (no WAF rule, no Bot Fight Mode); entry 31 removed the recorded demonstration.
+- Numeric Neuron, message, step and per-turn limits are application configuration defaults that the repository publishes (README, `src/limits.ts`, `docs/COSTS.md`), so they are kept as written. They are not account billing settings.
 
 ## Validation
 

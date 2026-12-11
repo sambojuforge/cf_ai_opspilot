@@ -24,3 +24,7 @@ All previously approved two-repository architecture, security, confidentiality, 
 Continue with the public repository preparation, final security verification and application submission readiness.
 
 Our priority is completing and submitting the Cloudflare job application as soon as possible.
+
+## Editorial notes (added 2026-12-11)
+
+- Earlier prompts that ask for a recorded demonstration (entries 21 to 24, 28 and 30) are kept as they were written; this entry is the later decision that removed it.

@@ -5,11 +5,11 @@
 | Date | 2026-12-10, 2:16 AM US Central |
 | Phase | 3 to 7 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). |
+| Redactions | The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). Added 2026-12-11: account dashboard spending limits, alert thresholds and current spending, as [REDACTED — ACCOUNT BILLING SETTING], and personal monthly cost targets, as [REDACTED — PERSONAL FINANCIAL TARGET]. |
 
 **Context:** All work that needed no inference was done and pushed. The Phase 3 evaluation was waiting for the daily free Neuron allowance to reset. The owner upgraded the account to Workers Paid and set spending limits.
 
-## Prompt (verbatim)
+## Prompt (verbatim, with documented redactions)
 
 OpsPilot AI — Paid Plan, Financial Protection and Accelerated Completion
 I have successfully upgraded my Cloudflare account to the Workers Paid plan at $5 per month.
@@ -18,31 +18,31 @@ I have also configured the following Cloudflare-native financial safeguards:
 Workers spending controls:
 
 * Automatic usage blocking enabled.
-* Spending limit: $1.00 per billing cycle.
-* Early warning email: $0.50.
-* Critical warning email: $0.80.
+* Spending limit: [REDACTED — ACCOUNT BILLING SETTING] per billing cycle.
+* Early warning email: [REDACTED — ACCOUNT BILLING SETTING].
+* Critical warning email: [REDACTED — ACCOUNT BILLING SETTING].
 
 Durable Objects spending controls:
 
 * Automatic usage blocking enabled.
-* Spending limit: $1.00 per billing cycle.
-* Early warning email: $0.50.
-* Critical warning email: $0.80.
+* Spending limit: [REDACTED — ACCOUNT BILLING SETTING] per billing cycle.
+* Early warning email: [REDACTED — ACCOUNT BILLING SETTING].
+* Critical warning email: [REDACTED — ACCOUNT BILLING SETTING].
 
 Account-wide budget alerts:
 
-* Early warning: $1.00.
-* Critical warning: $3.00.
-* Budget reached: $5.00.
+* Early warning: [REDACTED — ACCOUNT BILLING SETTING].
+* Critical warning: [REDACTED — ACCOUNT BILLING SETTING].
+* Budget reached: [REDACTED — ACCOUNT BILLING SETTING].
 
-Current reported usage-based spending is $0.00.
-Our target monthly expenditure is $10, including:
+Current reported usage-based spending is [REDACTED — ACCOUNT BILLING SETTING].
+Our target monthly expenditure is [REDACTED — PERSONAL FINANCIAL TARGET], including:
 
-* Workers Paid subscription: $5.
-* Workers usage: $1.
-* Durable Objects usage: $1.
-* Workers AI usage: $1.
-* Contingency reserve: $2.
+* Workers Paid subscription: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Workers usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Durable Objects usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Workers AI usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Contingency reserve: [REDACTED — PERSONAL FINANCIAL TARGET].
 
 These are financial targets, not guaranteed absolute billing caps. Account-wide budget alerts are notification-only, while Workers and Durable Objects have native usage blocking enabled.
 2. Resume development immediately
@@ -55,7 +55,7 @@ Proceed with the pending 21-case Phase 3 live evaluation and maintain all previo
 Fix essential functional and safety issues using targeted regression testing. Avoid unnecessary repeated evaluations.
 3. Workers AI financial protection
 Workers AI is not listed in the native Spend limits dashboard.
-Review current official Cloudflare AI Gateway policies and determine whether we can implement an independent $1 monthly inference spending safeguard without introducing another paid subscription or unnecessary complexity.
+Review current official Cloudflare AI Gateway policies and determine whether we can implement an independent [REDACTED — PERSONAL FINANCIAL TARGET] monthly inference spending safeguard without introducing another paid subscription or unnecessary complexity.
 Preserve our existing production safeguards:
 
 * Global daily limit: 7,000 Neurons.
@@ -132,3 +132,10 @@ We have upgraded to the Paid plan specifically to eliminate the development dela
 Please review the current project state, confirm the remaining tasks and proceed with authorized development and testing without unnecessary intermediate approval requests.
 Pause only for genuine blockers, additional spending approvals, security-sensitive decisions or production release actions.
 Provide a final summary of completed work, test results, actual resource consumption, estimated costs, remaining risks and release readiness.
+
+## Editorial notes (added 2026-12-11)
+
+- Numeric Neuron, message, step and per-turn limits are application configuration defaults that the repository publishes (README, `src/limits.ts`, `docs/COSTS.md`), so they are kept as written. They are not account billing settings.
+- The 50,000-Neuron evaluation allowance is kept: it is a published local-development constant (`EVAL_ALLOWANCE_MAX` in `eval/budget.ts`) that never applies in production.
+- Later decisions: entry 21 changed the release to a repository-first submission; entry 22 restored a controlled production deployment and tightened the public limits (per session 1,000 Neurons and 10 messages a day).
+- Provider spending controls and the app's own budgets constrain resource use; neither guarantees an absolute maximum invoice (see `docs/COSTS.md`).

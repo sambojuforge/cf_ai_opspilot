@@ -108,3 +108,16 @@ Dependabot opened three pull requests in the new repository right after the push
 2. Confirm CI is green there on the final commit, including the full-history secret scan.
 3. Change visibility of `cf_ai_opspilot` only (owner only). The private repository stays private.
 4. Right away: turn on secret scanning, push protection and private vulnerability reporting, and protect `main` (F3).
+
+## Update 2026-12-11 (prompt entry 33): residual historical disclosure (F8)
+
+| #   | Finding                                                                                                                                                                                                                                                                                                    | Kind                                                | Decision                                                                                                                                                      |
+| --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| F8  | Earlier public commits contain the owner's account billing settings and personal cost targets, details of the owner's AI subscription usage limits, and the private development repository's name, in prompt files and cost documents. They are not credentials, tokens, account identifiers or hostnames. | Personal and account information (not a credential) | Owner's decision: no history rewrite. The repository URL already submitted stays stable, and the values are generalized or redacted in the current files only |
+
+What this does and does not do:
+
+- The current files no longer state these values: the prompt history uses the markers listed in [PROMPTS.md](../../PROMPTS.md), and `docs/COSTS.md`, `docs/OPERATIONS.md`, `docs/ROADMAP.md`, `docs/DESIGN-DECISIONS.md` and this folder's cost review describe the spending limits and alerts without their values.
+- The earlier commits still hold them. Anyone can read them in the public history, in existing clones and forks, and in any cached copy. Editing the current files does not remove them from any of those.
+- Scans of the reachable public history (all commits and messages, including Dependabot pull-request refs) found no credentials, tokens, account or zone identifiers, restricted hostnames or private session links. Gitleaks over the full history reports no leaks.
+- Kept on purpose: the npm package and Worker service names, which match the private repository's name, and the repository guard in `.github/workflows/deploy.yml`, which names the private repository so that only it can deploy. They are functional identifiers and reveal no hostname, endpoint or credential. A source comment in `src/limits.ts` and one test name in `test/usage.test.ts` still mention the original monthly Workers AI target; code and tests were out of scope for this documentation-only change.

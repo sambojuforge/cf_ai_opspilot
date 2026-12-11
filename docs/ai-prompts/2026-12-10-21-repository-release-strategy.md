@@ -5,11 +5,11 @@
 | Date | 2026-12-10, 2:45 AM US Central |
 | Phase | 4 to 7 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). |
+| Redactions | The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). Added 2026-12-11: account dashboard spending limits and alerts, as [REDACTED — ACCOUNT BILLING SETTING], and the personal monthly cost target, as [REDACTED — PERSONAL FINANCIAL TARGET]. |
 
 **Context:** Phase 3 had passed its evaluation and the safeguards from entry 20 were committed. Phase 4 commit 3 (AI narrative and runbooks) was being built. The owner changed the release from a public deployment to a repository reviewers run themselves.
 
-## Prompt (verbatim)
+## Prompt (verbatim, with documented redactions)
 
 OpsPilot AI — Revised Release Strategy and Accelerated Completion
 I have reconsidered our public deployment strategy due to the financial and security risks of exposing live AI inference to anonymous internet users.
@@ -19,12 +19,12 @@ Our immediate priority is completing the project and submitting my Cloudflare jo
 I have upgraded to the Workers Paid plan at $5 per month.
 I have configured:
 
-* Workers automatic spending limit: $1 per billing cycle.
-* Durable Objects automatic spending limit: $1 per billing cycle.
-* Early and critical product-level alerts: $0.50 and $0.80.
-* Account-wide usage budget alerts: $1, $3 and $5.
+* Workers automatic spending limit: [REDACTED — ACCOUNT BILLING SETTING] per billing cycle.
+* Durable Objects automatic spending limit: [REDACTED — ACCOUNT BILLING SETTING] per billing cycle.
+* Early and critical product-level alerts: [REDACTED — ACCOUNT BILLING SETTING].
+* Account-wide usage budget alerts: [REDACTED — ACCOUNT BILLING SETTING].
 
-Our target monthly Cloudflare expenditure remains $10, including the subscription. This is a financial target, not a guaranteed billing cap.
+Our target monthly Cloudflare expenditure remains [REDACTED — PERSONAL FINANCIAL TARGET], including the subscription. This is a financial target, not a guaranteed billing cap.
 We no longer need to wait for the daily free Neuron allowance reset.
 2. Revised immediate release strategy
 Prioritize a complete, professional, publicly accessible GitHub repository that reviewers can clone and run locally.
@@ -109,6 +109,12 @@ Reuse existing components wherever possible.
 Proceed with authorized development and testing without unnecessary intermediate approval requests.
 Our primary objective is submitting a high-quality Cloudflare job application at the earliest practical opportunity, while avoiding unnecessary financial exposure.
 Provide a concise completion plan, then proceed with the remaining work.
+
+## Editorial notes (added 2026-12-11)
+
+- This was an intermediate release strategy. Six minutes later entry 22 amended it to keep a controlled public production deployment, and entries 23 and 24 made that deployment unlisted. The decision above is recorded as it was made; it does not describe the final implementation.
+- The "demonstration video recording plan" requirement was later removed by entry 31.
+- Numeric Neuron, message, step and per-turn limits are application configuration defaults that the repository publishes (README, `src/limits.ts`, `docs/COSTS.md`), so they are kept as written. They are not account billing settings.
 
 ## Outcome
 

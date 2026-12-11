@@ -147,7 +147,7 @@ Production deploys only from `main`, through a manual GitHub Actions workflow, a
 
 ## AI prompt history
 
-The assignment asks for the AI prompts used. [PROMPTS.md](PROMPTS.md) indexes the owner's actual prompts to the AI coding assistant, kept verbatim in `docs/ai-prompts/`. Sensitive values are redacted and each redaction is marked, for example `[REDACTED — PERSONAL INFORMATION]`. No prompt was written after the fact.
+The assignment asks for the AI prompts used. [PROMPTS.md](PROMPTS.md) indexes the owner's actual prompts to the AI coding assistant, kept in `docs/ai-prompts/` as a curated, sanitized record rather than a full transcript. Prompts are verbatim; sensitive values are redacted with explicit markers, for example `[REDACTED — PERSONAL INFORMATION]`, and the few sentences omitted for lack of engineering content are marked as editorial omissions. Editorial context and cross-references to later decisions are labelled as such. No prompt was written after the fact.
 
 ## Author
 

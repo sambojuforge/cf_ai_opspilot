@@ -1,6 +1,6 @@
 # Roadmap
 
-Cost target: about $10 a month on the Workers Paid plan from 2026-12-10 (prompt entry 20, `docs/COSTS.md`), protected by spend limits and the app's own budgets (ADR-021). All development happens on `dev` (or `feature/*` from `dev`) on the developer's Mac. Nothing is deployed until Phase 6, and only from `main` after approval.
+Cost target: a small monthly target set by the owner, on the Workers Paid plan from 2026-12-10 (prompt entry 20, `docs/COSTS.md`), protected by spend limits and the app's own budgets (ADR-021). All development happens on `dev` (or `feature/*` from `dev`) on the developer's Mac. Nothing is deployed until Phase 6, and only from `main` after approval.
 
 A phase is marked done only when its exit check passes. Phase 3 was done on 2026-12-10: the 21-case run met every approved criterion except the original set, which passed 10 of 10 in a targeted rerun after two fixes (prompt entry 18, [MODEL-EVALUATION.md](MODEL-EVALUATION.md#phase-3-evaluation)). Phase 4 commits 1 and 2 (facts, status, reports built by code, export), which need no model calls, were approved to start before the evaluation (prompt entry 19); commits 3 and 4 (AI-written narrative and runbook) followed once Phase 3 was done (ADR-022). Runbook editing and other extras are deferred until after submission.
 

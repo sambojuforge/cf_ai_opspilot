@@ -5,15 +5,15 @@
 | Date | 2026-12-10, 11:50 AM US Central |
 | Phase | 4 to 7 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | The production URL (2 mentions), as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). Link formatting added by the chat app removed. |
+| Redactions | The production URL (2 mentions; one was in the omitted part of section 26), as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). Link formatting added by the chat app removed. Added 2026-12-11: the development repository name, as [REDACTED — PRIVATE REPOSITORY]; account dashboard spending limits and alerts, as [REDACTED — ACCOUNT BILLING SETTING]; personal monthly cost targets, as [REDACTED — PERSONAL FINANCIAL TARGET]; the AI subscription usage-limit and conversation-size sentences in sections 1 and 27, and the application-form instructions in section 26, marked as editorial omissions. All 32 sections and their numbering are kept; everything else is verbatim. |
 
 **Context:** Sent twelve minutes after entry 23. It consolidates the earlier entries into one plan and adds requirements for the public repository, the unlisted deployment and the final application.
 
-## Prompt (verbatim)
+## Prompt (verbatim excerpt, with documented omissions)
 
 OpsPilot AI — Master Project Plan, Architecture, Security, Financial Governance and Final Release
 1. Project resumption and primary objective
-I am resuming OpsPilot AI development after reaching my Claude Pro session usage limit last night.
+[EDITORIAL OMISSION — personal AI subscription and usage-limit detail]
 We will continue in this existing conversation to preserve development continuity, architectural context, implementation history and previously approved decisions.
 Our primary objective is to complete a secure, functional, professionally presented AI-powered application on Cloudflare and submit my Cloudflare job application at the earliest practical opportunity.
 This document consolidates our architectural, financial, security, operational and release decisions into a single master project plan.
@@ -76,7 +76,7 @@ Before making additional implementation changes:
 * Identify actual blockers.
 
 The existing GitHub repository is currently named:
-cloudflare-opspilot-ai
+[REDACTED — PRIVATE REPOSITORY]
 GitHub account:
 sambojuforge
 The repository is private during development.
@@ -313,34 +313,34 @@ The following Cloudflare-native spending controls have been configured.
 Workers spending controls
 
 * Automatic usage blocking enabled.
-* Spending limit: $1 per billing cycle.
-* Early warning alert: $0.50.
-* Critical warning alert: $0.80.
+* Spending limit: [REDACTED — ACCOUNT BILLING SETTING] per billing cycle.
+* Early warning alert: [REDACTED — ACCOUNT BILLING SETTING].
+* Critical warning alert: [REDACTED — ACCOUNT BILLING SETTING].
 
 Durable Objects spending controls
 
 * Automatic usage blocking enabled.
-* Spending limit: $1 per billing cycle.
-* Early warning alert: $0.50.
-* Critical warning alert: $0.80.
+* Spending limit: [REDACTED — ACCOUNT BILLING SETTING] per billing cycle.
+* Early warning alert: [REDACTED — ACCOUNT BILLING SETTING].
+* Critical warning alert: [REDACTED — ACCOUNT BILLING SETTING].
 
 Account-wide usage budget alerts
 
-* Early warning: $1.
-* Critical warning: $3.
-* Budget reached: $5.
+* Early warning: [REDACTED — ACCOUNT BILLING SETTING].
+* Critical warning: [REDACTED — ACCOUNT BILLING SETTING].
+* Budget reached: [REDACTED — ACCOUNT BILLING SETTING].
 
 These account-wide alerts are notification-only and do not automatically activate the application kill switch.
 The Workers and Durable Objects spending limits provide native usage blocking, subject to Cloudflare's actual enforcement behavior and limitations.
 Workers AI is not currently listed as a separate product in the native Spend limits interface that I configured.
 Overall financial target
 
-* Workers Paid subscription: $5.
-* Workers additional usage: $1.
-* Durable Objects additional usage: $1.
-* Workers AI additional usage: $1.
-* Contingency reserve: $2.
-* Total monthly target: $10.
+* Workers Paid subscription: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Workers additional usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Durable Objects additional usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Workers AI additional usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Contingency reserve: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Total monthly target: [REDACTED — PERSONAL FINANCIAL TARGET].
 
 This is a financial governance target, not a guaranteed maximum invoice.
 Account for:
@@ -397,7 +397,7 @@ Preserve or implement the following production limits:
 * Existing conversation context limits.
 * Existing output token limits.
 * Existing diagnostic tool-call limits.
-* Conservative monthly AI spending target: $1.
+* Conservative monthly AI spending target: [REDACTED — PERSONAL FINANCIAL TARGET].
 
 The earlier implementation reportedly used a per-session daily allowance of 2,000 Neurons and 20 messages per day.
 The proposed public-demo limits are more conservative.
@@ -432,7 +432,7 @@ If the budget ledger or required governance controls are unavailable:
 * Preserve safe functionality where possible.
 
 Monthly budget
-Implement a conservative monthly application-level AI budget aligned with the $1 additional AI spending target.
+Implement a conservative monthly application-level AI budget aligned with the [REDACTED — PERSONAL FINANCIAL TARGET] additional AI spending target.
 Account for the distinction between total Neuron consumption and billable consumption above included allowances.
 If exact account-wide billable usage cannot be determined reliably in real time, use conservative consumption limits and document the assumptions.
 Ensure daily and monthly reset boundaries are explicitly defined and tested.
@@ -1182,20 +1182,9 @@ Do not make the repository public without my explicit approval.
 After publication, verify that the repository is publicly accessible and that its documentation renders correctly.
 26. Final Cloudflare job application submission
 Prepare the final application submission information.
-The intended submission strategy is:
-Main professional website field
-https://samboju.com
-Optional assignment repository field
-The final verified public GitHub repository URL.
-Additional website or profile field
-The unlisted production demonstration URL:
-[REDACTED — PRODUCTION URL]
-Use the additional website field for the live demonstration if the application form accepts it.
-If descriptive text is accepted, identify it as the OpsPilot AI live Cloudflare assignment demonstration.
-If only a URL is accepted, provide the URL alone.
+[EDITORIAL OMISSION — job application form field instructions and recruiter-communication details, no engineering content]
 Do not publicly advertise the production URL in the GitHub repository merely to compensate for uncertainty about the recruiting workflow.
 The README should mention that the live deployment URL has been provided separately to the Cloudflare recruiting team, once that statement is accurate.
-If necessary, I can provide both links directly in subsequent recruiter communications.
 Prepare a concise project description suitable for the application or recruiter communication.
 Explain how the project satisfies:
 
@@ -1216,7 +1205,7 @@ Also highlight:
 
 Do not submit the job application on my behalf without my explicit instruction.
 27. Development handover and context efficiency
-Our existing Claude conversation previously reached approximately 186K tokens of context.
+[EDITORIAL OMISSION — personal AI subscription and usage-limit detail]
 I prefer to continue in this conversation for development continuity.
 However, create or update a concise development handover document as a contingency.
 The handover should capture:
@@ -1414,7 +1403,7 @@ Explicitly acknowledge:
 * A kill switch cannot necessarily cancel already submitted operations.
 * LLM responses are nondeterministic.
 * Automated tests cannot guarantee the absence of every security vulnerability.
-* A $10 monthly target is not an absolute billing guarantee.
+* A [REDACTED — PERSONAL FINANCIAL TARGET] monthly target is not an absolute billing guarantee.
 
 Do not overstate the effectiveness of security or financial controls.
 Do not claim functionality is implemented or verified unless supported by actual code and test results.
@@ -1451,6 +1440,15 @@ Provide concise progress updates containing:
 
 At the end of development, provide a comprehensive release-readiness summary supported by actual implementation and test evidence.
 Please acknowledge this master project plan, reconcile it with the existing repository and continue development immediately.
+
+## Editorial notes (added 2026-12-11)
+
+- This plan is kept as the historical master plan of 2026-12-10. Its requirements are recorded as written, including ones that later decisions changed.
+- Section 7 test counts and evaluation figures are the results reported at that time, not current figures. The acceptance criteria in section 7 are the original ones.
+- Section 15.4 (edge protection): entry 26 decided against a WAF rate-limiting rule and Bot Fight Mode; abuse prevention stays at the application level (ADR-024).
+- Sections 17 and 25 (GitHub repository): entry 30 established the final architecture, an independent sanitized public repository `cf_ai_opspilot`, separate from the development repository.
+- Section 21 (recorded demonstration): removed from scope by entry 31. Screenshots were kept.
+- Numeric Neuron, message, step and per-turn limits are application configuration defaults that the repository publishes (README, `src/limits.ts`, `docs/COSTS.md`), so they are kept as written. They are not account billing settings.
 
 ## Validation
 
