@@ -5,11 +5,11 @@
 | Date | 2026-12-10, 3:07 PM US Central |
 | Phase | 6 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | Three hostnames in section 4, replaced with `[REDACTED — PRODUCTION URL]`, `[REDACTED — PERSONAL DOMAIN]` and `[REDACTED — WORKERS.DEV SUBDOMAIN]` |
+| Redactions | Three hostnames in section 4, replaced with `[REDACTED — PRODUCTION URL]`, `[REDACTED — PERSONAL DOMAIN]` and `[REDACTED — WORKERS.DEV SUBDOMAIN]`. Added 2026-12-11: the development repository identifier (sections 1 and 5, including the deployment-guard requirement), as [REDACTED — PRIVATE REPOSITORY], and the personal monthly cost target, as [REDACTED — PERSONAL FINANCIAL TARGET]. |
 
 **Context:** the owner's final decision after prompt entry 29.
 
-## Prompt (verbatim)
+## Prompt (verbatim, with documented redactions)
 
 OpsPilot AI — Final Two-Repository Security and Publication Strategy
 After evaluating both the single-repository and two-repository approaches, I have decided to proceed with two repositories.
@@ -18,7 +18,7 @@ My priorities are security, infrastructure confidentiality, controlled productio
 This is my final repository architecture decision and supersedes the previously proposed single-repository strategy.
 1. Private development and production repository
 Retain the existing repository:
-sambojuforge/cloudflare-opspilot-ai
+[REDACTED — PRIVATE REPOSITORY]
 This repository will remain private and serve as the primary source of truth for OpsPilot AI.
 It will contain and manage:
 
@@ -105,7 +105,7 @@ Do not fabricate or replace the authentic AI prompt history. Redact only informa
 The existing private repository must remain the only repository authorized to deploy to my existing Cloudflare production environment.
 Retain the existing manual deployment workflow in the private repository.
 Verify that the deployment guard restricts production deployment to:
-sambojuforge/cloudflare-opspilot-ai
+[REDACTED — PRIVATE REPOSITORY]
 The public repository must not have access to my production deployment credentials, Cloudflare account or production environment.
 Do not configure production GitHub Actions secrets in the public repository.
 The public repository may contain generic deployment instructions or an independently usable deployment example that requires reviewers to supply their own Cloudflare credentials.
@@ -150,7 +150,7 @@ Retain all existing production safeguards:
 * Disabled preview URLs.
 * Existing noindex and HTTPS controls.
 
-Our overall monthly financial target remains $10.
+Our overall monthly financial target remains [REDACTED — PERSONAL FINANCIAL TARGET].
 Do not introduce additional paid services or subscriptions.
 Publishing the public repository must not grant access to my Cloudflare account or allow reviewers to consume my hosted AI resources through local execution.
 Local mock mode must consume no live AI resources.
@@ -221,3 +221,9 @@ After preparing the new repository, provide a concise final verification report.
 Then proceed with the demonstration video and Cloudflare application submission preparation.
 Our primary objective remains submitting a high-quality Cloudflare job application as soon as possible.
 We have finalized the repository architecture. Do not revisit this decision unless a genuine technical blocker is identified.
+
+## Editorial notes (added 2026-12-11)
+
+- This is the authoritative repository architecture decision.
+- Section 3 asks for a recorded demonstration and section 10 for the demonstration video; entry 31 removed both from scope one minute later.
+- Numeric Neuron, message, step and per-turn limits are application configuration defaults that the repository publishes (README, `src/limits.ts`, `docs/COSTS.md`), so they are kept as written. They are not account billing settings.

@@ -5,11 +5,11 @@
 | Date | 2026-12-10, 12:40 PM US Central |
 | Phase | 6 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | The production hostname (2 mentions), as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). |
+| Redactions | The production hostname (2 mentions), as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23). Added 2026-12-11: the personal monthly cost target, as [REDACTED — PERSONAL FINANCIAL TARGET]. |
 
 **Context:** Claude had reported that all repository-side release gates passed and asked the owner to choose a deployment option. The owner chose deployment with one WAF rate-limiting rule, with the conditions below.
 
-## Prompt (verbatim)
+## Prompt (verbatim, with documented redactions)
 
 I approve Option A — Deploy with WAF rule, subject to the following final verification requirements.
 Proceed with the controlled production deployment plan for the unlisted OpsPilot AI application.
@@ -53,7 +53,7 @@ Retain all approved financial controls, including:
 * Emergency kill switch.
 * Graceful degradation and simulated demonstration.
 
-Our overall monthly financial target remains $10.
+Our overall monthly financial target remains [REDACTED — PERSONAL FINANCIAL TARGET].
 Do not introduce additional paid services or increase the approved budget.
 Production smoke testing
 Start the production application in MAINTENANCE mode.
@@ -87,6 +87,12 @@ Guide me through the required GitHub and Cloudflare dashboard operations step by
 Keep responses concise and focus on execution.
 After deployment and smoke testing, provide the actual results, Neuron consumption, estimated costs, remaining risks and next steps.
 Our priority remains completing the assignment and submitting my Cloudflare job application as soon as possible.
+
+## Editorial notes (added 2026-12-11)
+
+- The WAF rule approved here was not configured. Four minutes later entry 26 skipped it, because a Free-plan rate-limiting rule could not be scoped to the app hostname without affecting the rest of the zone (ADR-024).
+- The `check:dist` concern was resolved as requested: CI builds from a clean checkout with no `.dev.vars`, runs `check:dist` and Gitleaks on the build output, and blocks deployment on failure; results in `docs/reviews/RELEASE-GATES.md`.
+- Numeric Neuron, message, step and per-turn limits are application configuration defaults that the repository publishes (README, `src/limits.ts`, `docs/COSTS.md`), so they are kept as written. They are not account billing settings.
 
 ## Validation
 

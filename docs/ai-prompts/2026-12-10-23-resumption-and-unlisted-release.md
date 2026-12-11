@@ -5,14 +5,14 @@
 | Date | 2026-12-10, 11:38 AM US Central |
 | Phase | 4 to 7 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (this entry, section 5). |
+| Redactions | The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (this entry, section 5). Added 2026-12-11: account dashboard spending limits and alerts, as [REDACTED — ACCOUNT BILLING SETTING]; personal monthly cost targets, as [REDACTED — PERSONAL FINANCIAL TARGET]; two sentences about the owner's AI subscription usage limit and conversation size, marked as editorial omissions. Everything else is verbatim. |
 
-**Context:** Sent after the owner's Claude usage limit reset. The release batch from entries 21 and 22 (mock mode, simulated demo, release gates, README) was built and tested but not yet committed. This entry makes the production app unlisted and asks for a handover document.
+**Context:** Sent when development resumed the next morning. The release batch from entries 21 and 22 (mock mode, simulated demo, release gates, README) was built and tested but not yet committed. This entry makes the production app unlisted and asks for a handover document.
 
-## Prompt (verbatim)
+## Prompt (verbatim excerpt, with documented omissions)
 
 OpsPilot AI — Development Resumption and Final Release Strategy
-I am resuming OpsPilot AI development today after reaching the Claude Pro five-hour session usage limit last night.
+I am resuming OpsPilot AI development today [EDITORIAL OMISSION — personal AI subscription and usage-limit detail].
 Our primary objective is to complete the project and submit my Cloudflare job application as soon as possible, without compromising essential security, reliability or financial safeguards.
 Please treat the following instructions as the finalized project direction, incorporating all previously approved requirements.
 1. Review and recover the current development state
@@ -26,7 +26,7 @@ Before making further changes:
 * Do not repeat completed work unnecessarily.
 
 2. Optimize Claude context and usage
-The previous conversation reached approximately 186K tokens of context, and repeated context processing contributed to exhausting my session allowance.
+[EDITORIAL OMISSION — personal AI subscription and usage-limit detail]
 Please create or update a concise but comprehensive development handover document in the repository, preferably under the existing documentation structure.
 The handover must capture:
 
@@ -53,31 +53,31 @@ The following Cloudflare-native financial controls have been configured:
 Workers
 
 * Automatic usage blocking enabled.
-* Spending limit: $1 per billing cycle.
-* Early warning email: $0.50.
-* Critical warning email: $0.80.
+* Spending limit: [REDACTED — ACCOUNT BILLING SETTING] per billing cycle.
+* Early warning email: [REDACTED — ACCOUNT BILLING SETTING].
+* Critical warning email: [REDACTED — ACCOUNT BILLING SETTING].
 
 Durable Objects
 
 * Automatic usage blocking enabled.
-* Spending limit: $1 per billing cycle.
-* Early warning email: $0.50.
-* Critical warning email: $0.80.
+* Spending limit: [REDACTED — ACCOUNT BILLING SETTING] per billing cycle.
+* Early warning email: [REDACTED — ACCOUNT BILLING SETTING].
+* Critical warning email: [REDACTED — ACCOUNT BILLING SETTING].
 
 Account-wide budget alerts
 
-* Early warning: $1.
-* Critical warning: $3.
-* Budget reached: $5.
+* Early warning: [REDACTED — ACCOUNT BILLING SETTING].
+* Critical warning: [REDACTED — ACCOUNT BILLING SETTING].
+* Budget reached: [REDACTED — ACCOUNT BILLING SETTING].
 
 Overall monthly financial target
 
-* Workers Paid subscription: $5.
-* Workers usage: $1.
-* Durable Objects usage: $1.
-* Workers AI usage: $1.
-* Contingency reserve: $2.
-* Total target: $10.
+* Workers Paid subscription: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Workers usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Durable Objects usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Workers AI usage: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Contingency reserve: [REDACTED — PERSONAL FINANCIAL TARGET].
+* Total target: [REDACTED — PERSONAL FINANCIAL TARGET].
 
 These are financial targets and safeguards, not guaranteed absolute billing caps.
 Account-wide alerts are notification-only. Workers and Durable Objects have native usage blocking configured, subject to Cloudflare's enforcement limitations.
@@ -176,7 +176,7 @@ Preserve or implement the following production safeguards:
 * Maximum 10 messages per session per day.
 * Maximum 1,000 Neurons per turn.
 * Maximum four model steps per turn.
-* Conservative monthly AI spending target: $1.
+* Conservative monthly AI spending target: [REDACTED — PERSONAL FINANCIAL TARGET].
 * Atomic global budget reservation before inference.
 * Reconciliation against actual or conservatively estimated consumption.
 * Concurrency protection.
@@ -273,6 +273,12 @@ Do not restart development, revisit settled architectural decisions or introduce
 My immediate objective is to submit a high-quality Cloudflare job application at the earliest practical opportunity.
 Please begin by reviewing the current repository state, preparing the development handover and providing the continuation prompt for a fresh Claude conversation.
 Keep your response concise and focus on execution rather than repeating the entire project plan.
+
+## Editorial notes (added 2026-12-11)
+
+- Section 5 states the key visibility rule kept throughout: an unlisted website is still publicly reachable and discoverable, so it is not access-controlled and needs the same security controls.
+- Entry 24 followed twelve minutes later as the consolidated master plan. Later decisions: entry 26 (no WAF rule), entry 30 (final repository architecture), entry 31 (no recorded demonstration, which item 10 of section 11 had asked for).
+- Numeric Neuron, message, step and per-turn limits are application configuration defaults that the repository publishes (README, `src/limits.ts`, `docs/COSTS.md`), so they are kept as written. They are not account billing settings.
 
 ## Validation
 

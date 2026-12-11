@@ -108,6 +108,10 @@ Do not make the repository public until I explicitly approve publication.
 After completing F1 and F6, provide the verification results, remaining risks and the proposed repository naming options for F5.
 Our priority is completing the Cloudflare assignment and submitting my job application as soon as possible. Avoid unnecessary scope expansion.
 
+## Editorial notes (added 2026-12-11)
+
+- Finding after the rewrite: force-pushing rewritten branches did not remove everything. GitHub keeps read-only pull-request references (`refs/pull/*`) that still pointed at pre-rewrite commits, and those cannot be rewritten by the repository owner. This residual exposure (F7 in the public-readiness review) led to entries 28 to 30.
+
 ## Outcome
 
 See the F1 and F6 resolution in [PUBLIC-READINESS-REVIEW](../reviews/PUBLIC-READINESS-REVIEW.md).

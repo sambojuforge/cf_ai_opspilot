@@ -5,11 +5,11 @@
 | Date | 2026-12-10, 4:06 PM US Central |
 | Phase | 6 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | None |
+| Redactions | Added 2026-12-11: the development repository identifier, as [REDACTED — PRIVATE REPOSITORY]. |
 
 **Context:** answer to a decision card after the private copy of `cf_ai_opspilot` was created and verified. Option A was "Record results, then publish".
 
-## Prompt (verbatim)
+## Prompt (verbatim, with documented redactions)
 
 I approve Option A — Record results, then publish.
 Proceed with committing the verification results to the private repository and preparing the final sanitized export.
@@ -29,7 +29,7 @@ Confirm that:
 Ensure the verification record itself does not introduce restricted domain names or confidential information into the public export.
 After successful verification, proceed with making only sambojuforge/cf_ai_opspilot public.
 Configure or verify the appropriate free GitHub security settings, including secret scanning, push protection, Dependabot alerts, least-privilege Actions permissions and main branch protection.
-Keep sambojuforge/cloudflare-opspilot-ai private.
+Keep [REDACTED — PRIVATE REPOSITORY] private.
 Do not merge the pending Dependabot pull requests at this stage unless they identify a critical security vulnerability that must be addressed before publication.
 Do not redeploy or modify the production application.
 As previously decided, no demonstration video is required.

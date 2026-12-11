@@ -5,17 +5,17 @@
 | Date | 2026-12-10, 2:52 PM US Central |
 | Phase | 6 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | None |
+| Redactions | Added 2026-12-11: the development repository identifier, as [REDACTED — PRIVATE REPOSITORY]. |
 
 **Context:** after the history rewrite, Claude reported that the two merged pull requests still point at pre-rewrite commits, recommended a separate public repository, and asked which name it should use.
 
-## Prompt (verbatim)
+## Prompt (verbatim, with documented redactions)
 
 I approve Option A — cf_ai_opspilot as the name of the new public-facing repository.
 I also approve the revised two-repository strategy to resolve the remaining F7 historical pull request exposure.
 Private development repository
 Retain the existing repository:
-sambojuforge/cloudflare-opspilot-ai
+[REDACTED — PRIVATE REPOSITORY]
 
 * Keep this repository permanently private unless I explicitly decide otherwise.
 * Preserve the existing production deployment workflow.
@@ -92,6 +92,11 @@ Final approval
 Keep both repositories private until I explicitly approve making cf_ai_opspilot public.
 After preparing the new repository, provide a concise verification summary and proceed with the remaining demonstration video and application submission preparation.
 Our priority remains submitting the Cloudflare job application as soon as possible. Do not introduce additional features or unnecessary architectural changes.
+
+## Editorial notes (added 2026-12-11)
+
+- Entry 29 paused this plan to reconsider a single repository; entry 30 is the final decision (two repositories).
+- The request to "proceed with the remaining demonstration video" was later withdrawn by entry 31.
 
 ## Outcome
 

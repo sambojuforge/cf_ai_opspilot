@@ -5,7 +5,7 @@
 | Date | 2026-12-09 (times are US Central) |
 | Phase | 0 to 3 |
 | AI tool | Claude (Claude Code in a Claude project) |
-| Redactions | One message replaced by a marker; two screenshots omitted (see notes). The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23), and the account's workers.dev subdomain. |
+| Redactions | One message replaced by a marker; two screenshots omitted (see notes). The production URL, as [REDACTED — PRODUCTION URL], because the app is unlisted (prompt entry 23), and the account's workers.dev subdomain. Added 2026-12-11: the development repository URL, as [REDACTED — PRIVATE REPOSITORY]; commit IDs removed because they predate the sanitized public history. |
 
 This log records the owner's shorter conversational prompts from the day: questions, confirmations and choices. The longer prompts have their own entries (01 to 16). Each prompt below is copied verbatim, including typos.
 
@@ -45,7 +45,7 @@ Claude also asked when to go live at the custom domain. The owner answered with 
 > I thinking to organize like this but we have create this sub domain and the github repository
 >
 > Live application	[REDACTED — PRODUCTION URL]
-> GitHub repository	https://github.com/sambojuforge/cloudflare-opspilot-ai
+> GitHub repository	https://github.com/sambojuforge/[REDACTED — PRIVATE REPOSITORY]
 
 **1:25 PM.** A screenshot of a local folder was attached and is omitted.
 
@@ -177,11 +177,11 @@ Note: this message described how the owner's local folders are stored and backed
 
 **11:23 PM.** Terminal output and two screenshots, omitted. The output showed `npm run types`, checks and tests (207 passed) for Phase 3 commit 1 before it was committed. The screenshots showed a live DNS lookup of samboju.com (EV-1) and a synthetic NXDOMAIN for `missing.opspilot-demo.test` that the model looked up twice (EV-2 and EV-3). The owner answered Claude's proposal with prompt entry 16.
 
-**11:29 PM.** Terminal output only, omitted: Phase 3 commit 1 was committed and pushed (`5d6b29f`, clean Gitleaks scan). It contained a local user name. No new instruction.
+**11:29 PM.** Terminal output only, omitted: Phase 3 commit 1 was committed and pushed (clean Gitleaks scan). It contained a local user name. No new instruction.
 
 **11:42 PM.** Terminal output and a screenshot, omitted. The output showed checks and tests (230 passed) for Phase 3 commit 2 and the dev server log. The screenshot showed two identical lookups of `missing.opspilot-demo.test` answered with one evidence ID (EV-4), one evidence chip under the reply and the Evidence button.
 
-**11:43 PM.** Terminal output only, omitted: Phase 3 commit 2 was committed and pushed (`26bbbea`, clean Gitleaks scan). It contained a local user name.
+**11:43 PM.** Terminal output only, omitted: Phase 3 commit 2 was committed and pushed (clean Gitleaks scan). It contained a local user name.
 
 **11:43 PM.** Context: Claude had said the next commit is the HTTP check (HEAD to `/` on the portfolio hosts under the global limits, checks on every redirect hop and address, a header allowlist, demo HTTP scenarios) and offered to start it later given the hour.
 
@@ -197,7 +197,7 @@ Note: this message described how the owner's local folders are stored and backed
 
 The message also repeated the commit commands Claude had given.
 
-**11:59 PM.** Terminal output only, omitted: Phase 3 commit 3 was committed and pushed (`41d7333`, clean Gitleaks scan).
+**11:59 PM.** Terminal output only, omitted: Phase 3 commit 3 was committed and pushed (clean Gitleaks scan).
 
 ## Validation
 
